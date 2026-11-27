@@ -51,8 +51,8 @@ namespace MidnightManager
         SegmentBar levelBar;
         Label thresholdValue, thresholdHint, volumeValue;
         Slider threshold, volume;
-        Dropdown device, sound;
-        Toggle autostart, quietScheduled, bannerToggle, notificationToggle, soundToggle;
+        Dropdown device, loudAlert, sound;
+        Toggle autostart, quietScheduled, soundToggle;
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
         PaletteButton bannerColor, tierBannerColor;
@@ -239,15 +239,15 @@ namespace MidnightManager
             var alerts = new Card { Bounds = new Rectangle(right, rulesHeight + gap, col, alertsHeight) };
             page.Controls.Add(alerts);
             Caption(alerts, "ALERTS", 18, 16);
-            bannerToggle = AddToggle(alerts, "On-screen banner", 18, 42, inner);
-            bannerColor = AddPalette(alerts, new Rectangle(col - 18 - 40 - 8 - 26, 43, 26, 26), "Banner colour.",
-                () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
-            // The palette overlaps the toggle's empty middle, and WinForms stacks later controls below earlier ones.
-            bannerColor.BringToFront();
-            bannerText = AddTextButton(alerts, new Rectangle(col - 18 - 40 - 8 - 26 - 8 - 26, 43, 26, 26), "Banner text",
+            Note(alerts, "Alert", 18, 62);
+            loudAlert = new Dropdown { Bounds = new Rectangle(100, 56, inner - 82 - 44 - 34, 32) };
+            loudAlert.Items.AddRange(AlertNames);
+            loudAlert.Changed += SettingChanged;
+            alerts.Controls.Add(loudAlert);
+            bannerText = AddTextButton(alerts, new Rectangle(col - 18 - 32 - 8 - 26, 59, 26, 26), "Alert text",
                 () => (settings.BannerTitle, settings.BannerBody), () => (LoudTitle, LoudBody), SetBannerText);
-            bannerText.BringToFront();
-            notificationToggle = AddToggle(alerts, "Windows notification", 18, 76, inner);
+            bannerColor = AddPalette(alerts, new Rectangle(col - 18 - 32, 59, 26, 26), "Banner colour.",
+                () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
 
             sound = new Dropdown { Bounds = new Rectangle(18, 146, inner - 46, 36) };
@@ -478,8 +478,7 @@ namespace MidnightManager
             quietScheduled.Checked = settings.QuietScheduled;
             quietFrom.Value = settings.QuietFrom;
             quietTo.Value = settings.QuietTo;
-            bannerToggle.Checked = settings.Banner;
-            notificationToggle.Checked = settings.Notification;
+            loudAlert.Checks = new[] { settings.Notification, settings.Banner, settings.FullScreen };
             soundToggle.Checked = settings.Sound;
             FillSounds(sound, false, settings.SoundFile);
             sound.SelectedIndex = settings.SoundId;
@@ -502,8 +501,9 @@ namespace MidnightManager
             settings.QuietScheduled = quietScheduled.Checked;
             settings.QuietFrom = quietFrom.Value;
             settings.QuietTo = quietTo.Value;
-            settings.Banner = bannerToggle.Checked;
-            settings.Notification = notificationToggle.Checked;
+            settings.Notification = loudAlert.Checks[0];
+            settings.Banner = loudAlert.Checks[1];
+            settings.FullScreen = loudAlert.Checks[2];
             settings.Sound = soundToggle.Checked;
             settings.SoundId = Math.Max(0, sound.SelectedIndex);
             settings.Volume = volume.Value;
@@ -550,7 +550,8 @@ namespace MidnightManager
             levelBar.Marker = settings.Threshold;
             quietFrom.Enabled = quietTo.Enabled = settings.QuietScheduled;
             sound.Enabled = soundPreview.Enabled = settings.Sound;
-            bannerColor.Enabled = bannerText.Enabled = settings.Banner;
+            bannerColor.Visible = settings.Banner;
+            bannerText.Visible = settings.Notification || settings.Banner || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             nagFrom.Enabled = nagTo.Enabled = nagRamp.Enabled = settings.Nag;
             int tier = tierTabs.Selected;
@@ -642,7 +643,8 @@ namespace MidnightManager
             else if (shownLevel >= settings.Threshold * 0.85) levelReadout.Display(((int)shownLevel).ToString(), "/ 100", "Close", Theme.Amber);
             else levelReadout.Display(((int)shownLevel).ToString(), "/ 100", "Quiet", Theme.Green);
 
-            if (!QuietActive(now)) detector.Reset();
+            // Alerts never stack, so a cover that is still on screen holds the detector until the user closes it.
+            if (!QuietActive(now) || CoverShowing) detector.Reset();
             else if (detector.Update(level, MicMeter.SecondsPerLevel)) Alert();
             ShowTrayIcon(now);
         }
@@ -659,10 +661,12 @@ namespace MidnightManager
         void Alert()
         {
             lastAlert = DateTime.Now;
+            string title = OrBuiltIn(settings.BannerTitle, LoudTitle), body = OrBuiltIn(settings.BannerBody, LoudBody);
+            if (settings.Notification) tray.ShowBalloonTip(4000, title, body, ToolTipIcon.Warning);
+            if (settings.FullScreen) ShowCover(title, body);
+            // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
-            if (settings.Notification)
-                tray.ShowBalloonTip(4000, "Too loud", "You have been loud for a while. People may be asleep.", ToolTipIcon.Warning);
         }
 
         void FlashLoudBanner() => banner.Flash(OrBuiltIn(settings.BannerTitle, LoudTitle), OrBuiltIn(settings.BannerBody, LoudBody),
@@ -734,11 +738,7 @@ namespace MidnightManager
 
             if (settings.NagNotifications[index])
                 tray.ShowBalloonTip(8000, title, body, tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
-            if (settings.NagFullScreens[index])
-            {
-                if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-                overlay.Present(title, body);
-            }
+            if (settings.NagFullScreens[index]) ShowCover(title, body);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index]) FlashNagBanner(tier, title, body);
 
@@ -746,6 +746,14 @@ namespace MidnightManager
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
+
+        void ShowCover(string title, string body)
+        {
+            if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
+            overlay.Present(title, body);
+        }
+
+        bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
 
         void FlashNagBanner(NagTier tier, string title, string body) => banner.Flash(title, body,
             ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier));
@@ -779,7 +787,7 @@ namespace MidnightManager
             settings.BannerBody = body;
             SaveSettings();
             Apply();
-            FlashLoudBanner();
+            if (settings.Banner) FlashLoudBanner();
         }
 
         static string OrBuiltIn(string custom, string builtIn) =>

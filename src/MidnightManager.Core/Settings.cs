@@ -36,6 +36,7 @@ namespace MidnightManager.Core
         public string BannerTitle = "";
         public string BannerBody = "";
         public bool Notification = false;
+        public bool FullScreen = false;
         public bool Sound = true;
         public int SoundId = DefaultSoundId;
         public string SoundFile = "";
