@@ -49,7 +49,7 @@ namespace MidnightManager.Core
         public string SoundFile = "";
         public int Volume = 60;
 
-        public bool Nag = true;
+        public bool Nag = false;
         public int NagFrom = 23 * 60;
         public int NagTo = 6 * 60;
         public int NagRampMinutes = 180;

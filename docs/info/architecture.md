@@ -34,6 +34,8 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 
 ## Bedtime nagging
 
+Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab.
+
 `NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The decision uses only the clock.
 
 - **Intensity** goes linearly from 0 at bedtime to 1 at "full force". The user sets the time from bedtime to full force (30 minutes to 8 hours, 3 hours by default).

@@ -28,7 +28,7 @@ public class SettingsTests
     {
         var settings = Settings.Parse(new[] { "Threshold=loud", "Nag=maybe", "Bogus=1", "no equals sign", "=5", "Volume = 80 " });
         Assert.Equal(new Settings().Threshold, settings.Threshold);
-        Assert.True(settings.Nag);
+        Assert.False(settings.Nag);
         Assert.Equal(80, settings.Volume);
     }
 
