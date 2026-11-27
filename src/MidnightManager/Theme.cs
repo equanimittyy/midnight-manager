@@ -9,15 +9,15 @@ namespace MidnightManager
 {
     static class Theme
     {
-        public static readonly Color Background = Color.FromArgb(9, 11, 22);
-        public static readonly Color Card = Color.FromArgb(17, 21, 38);
-        public static readonly Color Line = Color.FromArgb(34, 40, 64);
-        public static readonly Color Field = Color.FromArgb(25, 30, 52);
-        public static readonly Color FieldHover = Color.FromArgb(36, 43, 72);
-        public static readonly Color Text = Color.FromArgb(236, 239, 250);
-        public static readonly Color Muted = Color.FromArgb(140, 148, 176);
-        public static readonly Color Dim = Color.FromArgb(88, 96, 126);
-        public static readonly Color Indigo = Color.FromArgb(99, 102, 241);
+        public static readonly Color Background = Color.FromArgb(7, 11, 19);
+        public static readonly Color Card = Color.FromArgb(13, 19, 30);
+        public static readonly Color Line = Color.FromArgb(30, 40, 55);
+        public static readonly Color Field = Color.FromArgb(20, 28, 42);
+        public static readonly Color FieldHover = Color.FromArgb(30, 41, 58);
+        public static readonly Color Text = Color.FromArgb(232, 237, 243);
+        public static readonly Color Muted = Color.FromArgb(138, 150, 167);
+        public static readonly Color Dim = Color.FromArgb(86, 98, 115);
+        public static readonly Color Accent = Color.FromArgb(192, 204, 218);
         public static readonly Color Violet = Color.FromArgb(168, 85, 247);
         public static readonly Color Sky = Color.FromArgb(56, 189, 248);
         public static readonly Color Green = Color.FromArgb(52, 211, 153);
@@ -60,13 +60,15 @@ namespace MidnightManager
             }
         }
 
-        public static LinearGradientBrush Gradient(RectangleF area, Color from, Color to)
+        public static Color TierBannerColor(NagTier tier)
         {
-            // GDI+ throws on a zero-size gradient rectangle, and an exact-fit one leaves a seam at the far edge.
-            var safe = RectangleF.Inflate(area, 1, 1);
-            safe.Width = Math.Max(2, safe.Width);
-            safe.Height = Math.Max(2, safe.Height);
-            return new LinearGradientBrush(safe, from, to, LinearGradientMode.Horizontal);
+            switch (tier)
+            {
+                case NagTier.Gentle: return Color.FromArgb(3, 105, 161);
+                case NagTier.Firm: return Color.FromArgb(109, 40, 217);
+                case NagTier.Harsh: return Color.FromArgb(194, 65, 12);
+                default: return Color.FromArgb(185, 28, 28);
+            }
         }
 
         public static GraphicsPath Rounded(RectangleF area, float radius)

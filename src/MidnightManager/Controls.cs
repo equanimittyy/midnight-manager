@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using MidnightManager.Core;
 
 namespace MidnightManager
 {
@@ -34,7 +35,13 @@ namespace MidnightManager
         protected override void OnMouseEnter(EventArgs e) { Hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { Hot = Down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseMove(MouseEventArgs e) { Pointer = e.Location; base.OnMouseMove(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Down = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            // Taking focus on click makes an open text box elsewhere (a stepper being typed into) lose focus and save.
+            if (CanFocus) Focus();
+            if (e.Button == MouseButtons.Left) { Down = true; Invalidate(); }
+            base.OnMouseDown(e);
+        }
         protected override void OnMouseUp(MouseEventArgs e) { Down = false; Invalidate(); base.OnMouseUp(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
@@ -75,6 +82,40 @@ namespace MidnightManager
             using (var tile = new SolidBrush(MoonGlyph.Tile))
                 MoonGlyph.Paint(g, area, tile, MoonGlyph.Gold);
         }
+    }
+
+    sealed class PaletteButton : SkinnedControl
+    {
+        static readonly PointF[] Dots = { new PointF(0.28f, 0.38f), new PointF(0.48f, 0.24f), new PointF(0.70f, 0.32f), new PointF(0.32f, 0.68f) };
+        static readonly PointF Hole = new PointF(0.63f, 0.66f), Notch = new PointF(0.97f, 0.80f);
+        Color color;
+
+        public PaletteButton() { Cursor = Cursors.Hand; }
+
+        public Color Color
+        {
+            get => color;
+            set { color = value; Invalidate(); }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            float w = Width - 2f, h = Height - 2f;
+            using (var body = new SolidBrush(!Enabled ? Theme.Dim : Hot ? Color.White : Theme.Accent))
+                g.FillEllipse(body, 1, 1, w, h);
+            using (var cut = new SolidBrush(Parent?.BackColor ?? Theme.Background))
+            {
+                FillCircle(g, cut, Hole, h * 0.12f, w, h);
+                FillCircle(g, cut, Notch, h * 0.2f, w, h);
+            }
+            using (var paint = new SolidBrush(Enabled ? color : Theme.Field))
+                foreach (var dot in Dots)
+                    FillCircle(g, paint, dot, h * 0.11f, w, h);
+        }
+
+        static void FillCircle(Graphics g, Brush brush, PointF at, float radius, float w, float h) =>
+            g.FillEllipse(brush, 1 + at.X * w - radius, 1 + at.Y * h - radius, 2 * radius, 2 * radius);
     }
 
     sealed class Pill : SkinnedControl
@@ -148,7 +189,7 @@ namespace MidnightManager
                 using (var off = new SolidBrush(Hot ? Theme.FieldHover : Theme.Field))
                     g.FillPath(off, shape);
                 if (knob > 0)
-                    using (var lit = Theme.Gradient(track, Theme.WithAlpha(Theme.Indigo, (int)(255 * knob)), Theme.WithAlpha(Theme.Violet, (int)(255 * knob))))
+                    using (var lit = new SolidBrush(Theme.WithAlpha(Theme.Accent, (int)(255 * knob))))
                         g.FillPath(lit, shape);
                 using (var edge = new Pen(Theme.Line))
                     g.DrawPath(edge, shape);
@@ -156,7 +197,7 @@ namespace MidnightManager
 
             float inset = h * 0.16f, d = h - 2 * inset;
             float x = track.X + inset + knob * (w - 2 * inset - d);
-            using (var dot = new SolidBrush(Theme.Blend(Theme.Muted, Color.White, knob)))
+            using (var dot = new SolidBrush(Theme.Blend(Theme.Muted, Theme.Background, knob)))
                 g.FillEllipse(dot, x, track.Y + inset, d, d);
 
             Write(g, Text, Font, new Rectangle(0, 0, (int)track.X - 8, Height), Enabled ? Theme.Text : Theme.Dim,
@@ -247,11 +288,11 @@ namespace MidnightManager
 
             var filled = new RectangleF(track.X, track.Y, Math.Max(track.Height, cx - track.X), track.Height);
             using (var shape = Theme.Rounded(filled, track.Height / 2))
-            using (var fill = Enabled ? (Brush)Theme.Gradient(track, Theme.Indigo, Theme.Violet) : new SolidBrush(Theme.Dim))
+            using (var fill = new SolidBrush(Enabled ? Theme.Accent : Theme.Dim))
                 g.FillPath(fill, shape);
 
             if (Enabled && (Hot || dragging))
-                using (var halo = new SolidBrush(Theme.WithAlpha(Theme.Violet, 50)))
+                using (var halo = new SolidBrush(Theme.WithAlpha(Theme.Accent, 50)))
                     g.FillEllipse(halo, cx - d * 0.8f, cy - d * 0.8f, d * 1.6f, d * 1.6f);
             using (var knob = new SolidBrush(Enabled ? Color.White : Theme.Muted))
                 g.FillEllipse(knob, cx - d / 2, cy - d / 2, d, d);
@@ -267,7 +308,10 @@ namespace MidnightManager
         /// <summary>When set, the range is [Minimum, Maximum) and stepping past either end comes round, as on a clock.</summary>
         public bool Wraps;
         public Func<int, string> Format = v => v.ToString();
+        /// <summary>When set, double-clicking the value opens a text box for typing it.</summary>
+        public Func<string, int?> Parse;
         public event EventHandler Changed;
+        TextBox editor;
 
         public Stepper()
         {
@@ -275,7 +319,7 @@ namespace MidnightManager
             repeat.Tick += (s, e) =>
             {
                 repeat.Interval = 80;
-                Value += direction * Step;
+                Value = Stepping.Snap(current, Step, direction);
             };
         }
 
@@ -302,7 +346,7 @@ namespace MidnightManager
             if (e.Button != MouseButtons.Left || !Enabled) return;
             direction = Minus.Contains(e.Location) ? -1 : Plus.Contains(e.Location) ? 1 : 0;
             if (direction == 0) return;
-            Value += direction * Step;
+            Value = Stepping.Snap(current, Step, direction);
             repeat.Interval = 400;
             repeat.Start();
         }
@@ -314,7 +358,43 @@ namespace MidnightManager
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (Enabled) Value += Math.Sign(e.Delta) * Step;
+            if (Enabled && e.Delta != 0) Value = Stepping.Snap(current, Step, Math.Sign(e.Delta));
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (Parse == null || !Enabled || Minus.Contains(e.Location) || Plus.Contains(e.Location)) return;
+            if (editor == null)
+            {
+                editor = new TextBox
+                {
+                    Visible = false, BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center,
+                    BackColor = Theme.FieldHover, ForeColor = Theme.Text, Font = Font,
+                };
+                editor.KeyDown += (s, a) =>
+                {
+                    if (a.KeyCode != Keys.Enter && a.KeyCode != Keys.Escape) return;
+                    a.SuppressKeyPress = true;
+                    CloseEditor(a.KeyCode == Keys.Enter);
+                };
+                editor.LostFocus += (s, a) => CloseEditor(true);
+                Controls.Add(editor);
+            }
+            editor.SetBounds(Height, (Height - editor.Height) / 2, Width - 2 * Height, editor.Height);
+            editor.Text = Format(current);
+            editor.Visible = true;
+            editor.Focus();
+            editor.SelectAll();
+        }
+
+        void CloseEditor(bool save)
+        {
+            if (editor == null || !editor.Visible) return;
+            int? typed = save ? Parse(editor.Text) : null;
+            editor.Visible = false;
+            if (typed != null) Value = typed.Value;
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -366,11 +446,9 @@ namespace MidnightManager
             {
                 if (Primary && Enabled)
                 {
-                    using (var fill = Theme.Gradient(area, Theme.Blend(Theme.Indigo, Color.Black, 0.15f), Theme.Blend(Theme.Violet, Color.Black, 0.2f)))
-                        g.FillPath(fill, shape);
-                    if (Hot)
-                        using (var tint = new SolidBrush(Down ? Color.FromArgb(50, Color.Black) : Color.FromArgb(30, Color.White)))
-                            g.FillPath(tint, shape);
+                    Color fill = !Hot ? Theme.Accent : Down ? Theme.Blend(Theme.Accent, Color.Black, 0.15f) : Theme.Blend(Theme.Accent, Color.White, 0.2f);
+                    using (var brush = new SolidBrush(fill))
+                        g.FillPath(brush, shape);
                 }
                 else
                 {
@@ -381,7 +459,7 @@ namespace MidnightManager
                 }
             }
 
-            Color ink = !Enabled ? Theme.Dim : Primary ? Color.White : Hot && PlayGlyph ? Theme.Violet : Theme.Text;
+            Color ink = !Enabled ? Theme.Dim : Primary ? Theme.Background : Theme.Text;
             if (PlayGlyph)
             {
                 float s = Height * 0.2f, cx = Width / 2f + s * 0.15f, cy = Height / 2f;
@@ -426,18 +504,19 @@ namespace MidnightManager
             if (!Enabled) return;
             Opening?.Invoke(this, EventArgs.Empty);
 
-            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Font };
-            for (int i = 0; i < Items.Count; i++)
+            // Not a ContextMenuStrip: it sizes rows to the longest text, so a menu stretched to this width
+            // leaves a dead strip to the right of short items.
+            var list = new DropdownList(Items, selected, Font) { Width = Width - 2 };
+            var host = new ToolStripControlHost(list) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty, Size = list.Size };
+            var popup = new ToolStripDropDown { Renderer = new DarkMenuRenderer(), Padding = new Padding(1) };
+            popup.Items.Add(host);
+            list.Picked += index =>
             {
-                int index = i;
-                var item = new ToolStripMenuItem(Items[i]) { Padding = new Padding(4, 5, 4, 5) };
-                if (i == selected) item.Font = new Font(Font, FontStyle.Bold);
-                item.Click += (s, a) => SelectedIndex = index;
-                menu.Items.Add(item);
-            }
-            menu.MinimumSize = new Size(Width, 0);
-            menu.Closed += (s, a) => BeginInvoke(new Action(menu.Dispose));
-            menu.Show(this, new Point(0, Height + 4));
+                popup.Close();
+                SelectedIndex = index;
+            };
+            popup.Closed += (s, a) => BeginInvoke(new Action(popup.Dispose));
+            popup.Show(this, new Point(0, Height + 4));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -462,6 +541,75 @@ namespace MidnightManager
                 pen.LineJoin = LineJoin.Round;
                 g.DrawLines(pen, new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) });
             }
+        }
+    }
+
+    sealed class DropdownList : ListBox
+    {
+        readonly int selected;
+        readonly Font bold;
+        int hot = -1;
+
+        public event Action<int> Picked;
+
+        public DropdownList(IEnumerable<string> items, int selected, Font font)
+        {
+            this.selected = selected;
+            Font = font;
+            bold = new Font(font, FontStyle.Bold);
+            BorderStyle = BorderStyle.None;
+            IntegralHeight = false;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            ItemHeight = font.Height + (int)(14 * Theme.Scale);
+            BackColor = Theme.Card;
+            Cursor = Cursors.Hand;
+            foreach (var item in items) Items.Add(item);
+            Height = ItemHeight * Items.Count;
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            using (var fill = new SolidBrush(e.Index == hot ? Theme.FieldHover : Theme.Card))
+                e.Graphics.FillRectangle(fill, e.Bounds);
+            int pad = (int)(12 * Theme.Scale);
+            var text = new Rectangle(e.Bounds.X + pad, e.Bounds.Y, e.Bounds.Width - 2 * pad, e.Bounds.Height);
+            bool current = e.Index == selected;
+            TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], current ? bold : Font, text, current ? Theme.Accent : Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
+        void SetHot(int index)
+        {
+            if (index == hot) return;
+            if (hot >= 0) Invalidate(GetItemRectangle(hot));
+            hot = index;
+            if (hot >= 0) Invalidate(GetItemRectangle(hot));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            SetHot(IndexFromPoint(e.Location));
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            SetHot(-1);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            int index = IndexFromPoint(e.Location);
+            if (index >= 0) Picked?.Invoke(index);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) bold.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -637,11 +785,11 @@ namespace MidnightManager
                 {
                     var inner = RectangleF.Inflate(area, -3, -3);
                     using (var shape = Theme.Rounded(inner, inner.Height / 2))
-                    using (var fill = Theme.Gradient(inner, Theme.Blend(Theme.Indigo, Color.Black, 0.15f), Theme.Blend(Theme.Violet, Color.Black, 0.2f)))
+                    using (var fill = new SolidBrush(Theme.Accent))
                         g.FillPath(fill, shape);
                 }
                 bool hot = Hot && area.Contains(Pointer);
-                Color ink = i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
+                Color ink = i == selected ? Theme.Background : hot ? Theme.Text : Theme.Muted;
                 Write(g, tabs[i], Font, Rectangle.Round(area), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }

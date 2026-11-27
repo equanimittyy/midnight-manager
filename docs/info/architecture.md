@@ -24,7 +24,7 @@ The microphone path has four steps:
 1. `MicMeter` captures 16 kHz mono audio through the `waveIn` API in 100 ms buffers. It runs on its own thread. It turns each buffer into one level and then reuses the buffer, so no audio is kept.
 2. `Loudness.Level` removes the DC offset and maps the RMS level from −60 dBFS to 0 dBFS onto a 0 to 100 scale.
 3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires when the bucket is full and the pause since the last alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
-4. `MainForm.Alert` shows the banner, plays the sound, or shows a Windows notification, as the user selected.
+4. `MainForm.Alert` shows the banner, plays the sound, or shows a Windows notification, as the user selected. The user can also pick the banner colour. The default is a soft red, `#B0343C`.
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -38,14 +38,16 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-With the default schedule (bedtime 23:00, full force after 3 hours), the tiers are as follows:
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
-| Tier | Starts | Gap at start | What the user gets |
-|---|---|---|---|
-| Gentle | 23:00 | 30 min | A Windows notification. |
-| Firm | 00:00 | 14 min | A 6-second banner and a chime at half volume. |
-| Harsh | 01:00 | 6 min | A 10-second banner and beeps at 80 % volume. |
-| Relentless | 02:00 | 3 min | A full-screen cover and a siren at full volume. |
+With the default schedule (bedtime 23:00, full force after 3 hours) and the default tier settings, the tiers are as follows:
+
+| Tier | Starts | Gap at start | Alert | Sound |
+|---|---|---|---|---|
+| Gentle | 23:00 | 30 min | Notification | None |
+| Firm | 00:00 | 14 min | Banner (6 s) | Chime at 35 % |
+| Harsh | 01:00 | 6 min | Banner (8 s) | Pulse at 55 % |
+| Relentless | 02:00 | 3 min | Full screen | Siren at 75 % |
 
 Nags stop at the "stop nagging" time (06:00 by default). The messages get harsher with each tier and show the current time (`NagMessages`).
 
@@ -58,6 +60,8 @@ These rules protect the user and the people near them:
 ## Settings
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
+
+The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagAlerts=Notification,Banner,Banner,FullScreen`. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 
 The selected microphone is stored by its name. If that microphone is not connected, the app uses the Windows default microphone but keeps the saved name. When the microphone is connected again, the app uses it again.
 

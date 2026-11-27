@@ -4,6 +4,8 @@ namespace MidnightManager.Core
 {
     public enum NagTier { Gentle, Firm, Harsh, Relentless }
 
+    public enum NagAlert { None, Notification, Banner, FullScreen }
+
     /// <summary>
     /// How hard to nag, as a function of how far the night has gone. Intensity climbs linearly from 0
     /// at bedtime to 1 at "full force". Each third of the climb is one tier, and full force is the last

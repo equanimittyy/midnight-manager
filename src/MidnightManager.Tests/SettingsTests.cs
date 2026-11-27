@@ -7,7 +7,10 @@ public class SettingsTests
     [Fact]
     public void RoundTripsEveryField()
     {
-        var original = new Settings { Device = "USB Mic", Threshold = 42, Notification = true, NagFrom = 22 * 60 + 30, NagSound = false };
+        var original = new Settings { Device = "USB Mic", Threshold = 42, Notification = true, NagFrom = 22 * 60 + 30 };
+        original.NagAlerts[2] = NagAlert.FullScreen;
+        original.NagSounds[0] = 5;
+        original.NagVolumes[3] = 12;
         var copy = Settings.Parse(original.ToLines());
         Assert.Equal(original.ToLines(), copy.ToLines());
     }
@@ -36,6 +39,69 @@ public class SettingsTests
         Assert.Equal(TimeWindow.MinutesPerDay - 1, settings.NagFrom);
         Assert.Equal(0, settings.SoundId);
         Assert.Equal(30, settings.NagRampMinutes);
+    }
+
+    [Fact]
+    public void TierListsAreReadableAndCoverEveryTier()
+    {
+        var lines = new Settings().ToLines().ToList();
+        Assert.Contains("NagAlerts=Notification,Banner,Banner,FullScreen", lines);
+        Assert.Equal(System.Enum.GetValues(typeof(NagTier)).Length, new Settings().NagVolumes.Length);
+    }
+
+    [Theory]
+    [InlineData("NagVolumes=10,20,30")]
+    [InlineData("NagVolumes=10,20,30,40,50")]
+    [InlineData("NagVolumes=10,loud,30,40")]
+    [InlineData("NagAlerts=Banner,Banner,Popup,Banner")]
+    public void TierListWithWrongLengthOrBadValueKeepsDefaults(string line)
+    {
+        Assert.Equal(new Settings().ToLines(), Settings.Parse(new[] { line }).ToLines());
+    }
+
+    [Fact]
+    public void TierValuesAreClamped()
+    {
+        var settings = Settings.Parse(new[] { "NagSounds=-5,2,99,0", "NagVolumes=200,-1,50,50" });
+        Assert.Equal(new[] { Settings.NoSound, 2, Settings.SoundCount - 1, 0 }, settings.NagSounds);
+        Assert.Equal(new[] { 100, 0, 50, 50 }, settings.NagVolumes);
+    }
+
+    [Fact]
+    public void DefaultsAreNotSharedBetweenInstances()
+    {
+        var first = new Settings();
+        first.NagVolumes[0] = 99;
+        Assert.NotEqual(99, new Settings().NagVolumes[0]);
+    }
+
+    [Theory]
+    [InlineData("AlertAfterSeconds=2.5", 2.5)]
+    [InlineData("AlertAfterSeconds=2.56", 2.6)]
+    [InlineData("AlertAfterSeconds=3", 3.0)]
+    [InlineData("AlertAfterSeconds=0.2", 1.0)]
+    [InlineData("AlertAfterSeconds=NaN", 3.0)]
+    [InlineData("AlertAfterSeconds=2,5", 3.0)]
+    public void AlertTimingKeepsTenthsOfASecond(string line, double expected)
+    {
+        Assert.Equal(expected, Settings.Parse(new[] { line }).AlertAfterSeconds);
+    }
+
+    [Fact]
+    public void TenthsAreWrittenWithADecimalPoint()
+    {
+        Assert.Contains("AlertAfterSeconds=2.5", new Settings { AlertAfterSeconds = 2.5 }.ToLines());
+    }
+
+    [Theory]
+    [InlineData("#1a2B3c", "#1a2B3c")]
+    [InlineData("red", Settings.DefaultBannerColor)]
+    [InlineData("#12345", Settings.DefaultBannerColor)]
+    [InlineData("#12345G", Settings.DefaultBannerColor)]
+    [InlineData("", Settings.DefaultBannerColor)]
+    public void BannerColorMustBeHex(string text, string expected)
+    {
+        Assert.Equal(expected, Settings.Parse(new[] { "BannerColor=" + text }).BannerColor);
     }
 
     [Fact]

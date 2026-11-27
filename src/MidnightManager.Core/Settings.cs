@@ -14,15 +14,18 @@ namespace MidnightManager.Core
     {
         /// <summary>The app synthesizes this many alert sounds; SoundId indexes them.</summary>
         public const int SoundCount = 6;
+        public const int NoSound = -1;
+        public const string DefaultBannerColor = "#B0343C";
 
         public string Device = "";
         public int Threshold = 65;
-        public int AlertAfterSeconds = 3;
-        public int AlertPauseSeconds = 30;
+        public double AlertAfterSeconds = 3;
+        public double AlertPauseSeconds = 30;
         public bool QuietScheduled = true;
         public int QuietFrom = 22 * 60;
         public int QuietTo = 7 * 60;
         public bool Banner = true;
+        public string BannerColor = DefaultBannerColor;
         public bool Notification = false;
         public bool Sound = true;
         public int SoundId = 0;
@@ -32,7 +35,10 @@ namespace MidnightManager.Core
         public int NagFrom = 23 * 60;
         public int NagTo = 6 * 60;
         public int NagRampMinutes = 180;
-        public bool NagSound = true;
+        // One entry per NagTier, Gentle first. The sounds index the app's list: Chime, Pulse, Siren.
+        public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
+        public int[] NagSounds = { NoSound, 0, 3, 4 };
+        public int[] NagVolumes = { 30, 35, 55, 75 };
 
         static FieldInfo[] Fields => typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance);
 
@@ -44,26 +50,52 @@ namespace MidnightManager.Core
             {
                 int eq = line.IndexOf('=');
                 if (eq <= 0 || !fields.TryGetValue(line.Substring(0, eq).Trim(), out var field)) continue;
-                string text = line.Substring(eq + 1).Trim();
-
-                if (field.FieldType == typeof(string)) field.SetValue(settings, text);
-                else if (field.FieldType == typeof(int) && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i)) field.SetValue(settings, i);
-                else if (field.FieldType == typeof(bool) && bool.TryParse(text, out bool b)) field.SetValue(settings, b);
+                if (TryRead(field.FieldType, line.Substring(eq + 1).Trim(), field.GetValue(settings), out object value))
+                    field.SetValue(settings, value);
             }
             settings.Clamp();
             return settings;
         }
 
+        /// <summary>An array must have as many values as its default, so a per-tier list always covers every tier.</summary>
+        static bool TryRead(Type type, string text, object current, out object value)
+        {
+            value = null;
+            if (type.IsArray)
+            {
+                var parts = text.Split(',');
+                if (parts.Length != ((Array)current).Length) return false;
+                var array = Array.CreateInstance(type.GetElementType(), parts.Length);
+                for (int index = 0; index < parts.Length; index++)
+                {
+                    if (!TryRead(type.GetElementType(), parts[index].Trim(), null, out object item)) return false;
+                    array.SetValue(item, index);
+                }
+                value = array;
+            }
+            else if (type == typeof(string)) value = text;
+            else if (type == typeof(int) && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)) value = number;
+            else if (type == typeof(double) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double real) && !double.IsNaN(real) && !double.IsInfinity(real)) value = real;
+            else if (type == typeof(bool) && bool.TryParse(text, out bool flag)) value = flag;
+            else if (type.IsEnum && Enum.GetNames(type).Contains(text)) value = Enum.Parse(type, text);
+            return value != null;
+        }
+
         public IEnumerable<string> ToLines()
         {
-            return Fields.Select(f => f.Name + "=" + Convert.ToString(f.GetValue(this), CultureInfo.InvariantCulture));
+            return Fields.Select(f => f.Name + "=" + Write(f.GetValue(this)));
         }
+
+        static string Write(object value) => value is Array array
+            ? string.Join(",", array.Cast<object>().Select(Write))
+            : Convert.ToString(value, CultureInfo.InvariantCulture);
 
         void Clamp()
         {
             Threshold = Limit(Threshold, 0, 100);
-            AlertAfterSeconds = Limit(AlertAfterSeconds, 1, 30);
-            AlertPauseSeconds = Limit(AlertPauseSeconds, 5, 600);
+            if (!IsHexColor(BannerColor)) BannerColor = DefaultBannerColor;
+            AlertAfterSeconds = Limit(Math.Round(AlertAfterSeconds, 1), 1, 30);
+            AlertPauseSeconds = Limit(Math.Round(AlertPauseSeconds, 1), 5, 600);
             QuietFrom = Limit(QuietFrom, 0, TimeWindow.MinutesPerDay - 1);
             QuietTo = Limit(QuietTo, 0, TimeWindow.MinutesPerDay - 1);
             SoundId = Limit(SoundId, 0, SoundCount - 1);
@@ -71,8 +103,16 @@ namespace MidnightManager.Core
             NagFrom = Limit(NagFrom, 0, TimeWindow.MinutesPerDay - 1);
             NagTo = Limit(NagTo, 0, TimeWindow.MinutesPerDay - 1);
             NagRampMinutes = Limit(NagRampMinutes, 30, 8 * 60);
+            for (int tier = 0; tier < NagSounds.Length; tier++)
+            {
+                NagSounds[tier] = Limit(NagSounds[tier], NoSound, SoundCount - 1);
+                NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
+            }
         }
 
         static int Limit(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
+        static double Limit(double value, double min, double max) => Math.Max(min, Math.Min(max, value));
+
+        static bool IsHexColor(string text) => text.Length == 7 && text[0] == '#' && text.Skip(1).All(Uri.IsHexDigit);
     }
 }

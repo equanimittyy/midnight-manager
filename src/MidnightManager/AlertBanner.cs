@@ -18,7 +18,7 @@ namespace MidnightManager
         readonly Timer fade = new Timer { Interval = 25 };
         readonly Font titleFont = Theme.Bold(21f), messageFont = Theme.Regular(11f);
         string title = "", message = "";
-        Color from, to;
+        Color color;
         DateTime shownAt;
         TimeSpan hold;
 
@@ -51,12 +51,11 @@ namespace MidnightManager
             Theme.StyleWindow(Handle);
         }
 
-        public void Flash(string title, string message, Color from, Color to, TimeSpan hold)
+        public void Flash(string title, string message, Color color, TimeSpan hold)
         {
             this.title = title;
             this.message = message;
-            this.from = from;
-            this.to = to;
+            this.color = color;
             this.hold = hold;
             var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + (int)(40 * Theme.Scale));
@@ -95,7 +94,7 @@ namespace MidnightManager
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var fill = new LinearGradientBrush(ClientRectangle, from, to, 0f))
+            using (var fill = new SolidBrush(color))
                 g.FillRectangle(fill, ClientRectangle);
 
             float h = Height, size = h * 0.54f;

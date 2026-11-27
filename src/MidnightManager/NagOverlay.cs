@@ -24,7 +24,7 @@ namespace MidnightManager
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
-            BackColor = Color.FromArgb(6, 7, 15);
+            BackColor = Theme.Background;
             Opacity = 0.94;
             Controls.Add(title);
             Controls.Add(message);

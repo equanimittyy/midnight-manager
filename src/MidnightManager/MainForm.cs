@@ -18,6 +18,7 @@ namespace MidnightManager
         const string CalibrationHint = "Speak at your normal volume and watch the meter. Set the marker a little above where you peak.";
         const string FlatHint = "The microphone sends pure silence. Is it muted, or blocked under Settings > Privacy & security > Microphone?";
         const string DefaultMicrophone = "Windows default microphone";
+        static readonly string[] AlertNames = { "None", "Notification", "Banner", "Full screen" };
 
         readonly Settings settings = LoadSettings();
         readonly MicMeter mic = new MicMeter();
@@ -27,6 +28,7 @@ namespace MidnightManager
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Random random = new Random();
         readonly Timer clock = new Timer { Interval = 1000 };
+        readonly ToolTip tips = new ToolTip();
         readonly Icon trayNormal, trayWarn, trayAlert, trayIdle;
         NagOverlay overlay;
 
@@ -48,11 +50,17 @@ namespace MidnightManager
         Toggle autostart, quietScheduled, bannerToggle, notificationToggle, soundToggle;
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
+        PaletteButton bannerColor;
 
         Readout nagReadout;
         SegmentBar nagBar;
         Label rampStart, rampEnd, nextNag;
-        Toggle nagToggle, nagSound;
+        Toggle nagToggle;
+        TabStrip tierTabs;
+        Dropdown tierAlert, tierSound;
+        FlatButton tierSoundPreview;
+        Slider tierVolume;
+        Label tierVolumeValue;
         Stepper nagFrom, nagTo, nagRamp;
         readonly TierRow[] tierRows = new TierRow[4];
 
@@ -210,9 +218,11 @@ namespace MidnightManager
             page.Controls.Add(rules);
             Caption(rules, "RULES", 18, 16);
             Note(rules, "Alert after", 18, 46);
-            alertAfter = AddStepper(rules, col - 18 - 140, 40, 140, 1, 30, 1, v => v + " sec");
+            alertAfter = AddStepper(rules, col - 18 - 140, 40, 140, 10, 300, 50, FormatTenths);
+            alertAfter.Parse = Stepping.ParseTenths;
             Note(rules, "Pause between alerts", 18, 86);
-            alertPause = AddStepper(rules, col - 18 - 140, 80, 140, 5, 600, 5, v => v + " sec");
+            alertPause = AddStepper(rules, col - 18 - 140, 80, 140, 50, 6000, 50, FormatTenths);
+            alertPause.Parse = Stepping.ParseTenths;
             Divider(rules, 18, 128, inner);
             quietScheduled = AddToggle(rules, "Only during quiet hours", 18, 140, inner);
             quietFrom = AddStepper(rules, 18, 176, 136, 0, TimeWindow.MinutesPerDay, 30, TimeWindow.Format, wraps: true);
@@ -223,6 +233,12 @@ namespace MidnightManager
             page.Controls.Add(alerts);
             Caption(alerts, "ALERTS", 18, 16);
             bannerToggle = AddToggle(alerts, "On-screen banner", 18, 42, inner);
+            bannerColor = new PaletteButton { Bounds = new Rectangle(col - 18 - 40 - 8 - 30, 43, 30, 26) };
+            bannerColor.Click += (s, e) => PickBannerColor();
+            tips.SetToolTip(bannerColor, "Banner colour");
+            alerts.Controls.Add(bannerColor);
+            // The palette overlaps the toggle's empty middle, and WinForms stacks later controls below earlier ones.
+            bannerColor.BringToFront();
             notificationToggle = AddToggle(alerts, "Windows notification", 18, 76, inner);
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
 
@@ -266,9 +282,37 @@ namespace MidnightManager
             tonight.Controls.Add(nextNag);
 
             Divider(tonight, 18, 216, inner);
-            nagSound = AddToggle(tonight, "Play nag sounds", 18, 230, inner);
-            Hint(tonight, "Nags start at bedtime, rare and gentle. They come faster and get harsher until full force. " +
-                          "Sounds use the alert volume and stay off while you are away from the PC.", 18, 270, inner, 72);
+            tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless") { Bounds = new Rectangle(18, 230, inner, 32), Font = Theme.Bold(9f) };
+            tierTabs.Changed += (s, e) => ShowTierSettings();
+            tonight.Controls.Add(tierTabs);
+
+            Note(tonight, "Alert", 18, 284);
+            tierAlert = new Dropdown { Bounds = new Rectangle(100, 278, inner - 82, 32) };
+            tierAlert.Items.AddRange(AlertNames);
+            tierAlert.Changed += TierSettingChanged;
+            tonight.Controls.Add(tierAlert);
+
+            Note(tonight, "Sound", 18, 324);
+            tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32) };
+            tierSound.Items.Add("None");
+            tierSound.Items.AddRange(Sounds.Names);
+            tierSound.Changed += (s, e) =>
+            {
+                if (loading) return;
+                TierSettingChanged(s, e);
+                PreviewTierSound();
+            };
+            tonight.Controls.Add(tierSound);
+            tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, 318, 38, 32) };
+            tierSoundPreview.Click += (s, e) => PreviewTierSound();
+            tonight.Controls.Add(tierSoundPreview);
+
+            Note(tonight, "Volume", 18, 364);
+            tierVolume = new Slider { Bounds = new Rectangle(96, 357, col - 18 - 96 - 50, 30) };
+            tierVolume.Changed += TierSettingChanged;
+            tierVolume.Released += (s, e) => PreviewTierSound();
+            tonight.Controls.Add(tierVolume);
+            tierVolumeValue = ValueLabel(tonight, col - 18 - 48, 357, 48, 30);
 
             var test = new FlatButton { Text = "Test nag", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(m + 130, leftHeight + gap, col - 130, buttonHeight) };
             test.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle, DateTime.Now);
@@ -293,7 +337,8 @@ namespace MidnightManager
             {
                 var tier = (NagTier)i;
                 int top = 40 + i * 46;
-                tierRows[i] = new TierRow { Bounds = new Rectangle(14, top, inner - 42, 42) };
+                tierRows[i] = new TierRow { Bounds = new Rectangle(14, top, inner - 42, 42), Cursor = Cursors.Hand };
+                tierRows[i].Click += (s, e) => tierTabs.Selected = (int)tier;
                 ladder.Controls.Add(tierRows[i]);
                 var preview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, top + 4, 38, 34) };
                 preview.Click += (s, e) => Nag(tier, DateTime.Now);
@@ -327,7 +372,7 @@ namespace MidnightManager
 
         static Label ValueLabel(Control parent, int x, int y, int width, int height)
         {
-            var label = new Label { Font = Theme.Bold(10f), ForeColor = Theme.Sky, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(x, y, width, height) };
+            var label = new Label { Font = Theme.Bold(10f), ForeColor = Theme.Accent, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(x, y, width, height) };
             parent.Controls.Add(label);
             return label;
         }
@@ -352,6 +397,8 @@ namespace MidnightManager
             return stepper;
         }
 
+        static string FormatTenths(int tenths) => (tenths / 10.0).ToString("0.#") + " sec";
+
         static string FormatDuration(int minutes) => minutes % 60 == 0 ? minutes / 60 + " h" : minutes / 60 + " h " + (minutes % 60).ToString("00");
 
         void BuildTray()
@@ -375,8 +422,8 @@ namespace MidnightManager
         {
             loading = true;
             threshold.Value = settings.Threshold;
-            alertAfter.Value = settings.AlertAfterSeconds;
-            alertPause.Value = settings.AlertPauseSeconds;
+            alertAfter.Value = (int)Math.Round(settings.AlertAfterSeconds * 10);
+            alertPause.Value = (int)Math.Round(settings.AlertPauseSeconds * 10);
             quietScheduled.Checked = settings.QuietScheduled;
             quietFrom.Value = settings.QuietFrom;
             quietTo.Value = settings.QuietTo;
@@ -389,17 +436,17 @@ namespace MidnightManager
             nagFrom.Value = settings.NagFrom;
             nagTo.Value = settings.NagTo;
             nagRamp.Value = settings.NagRampMinutes;
-            nagSound.Checked = settings.NagSound;
             autostart.Checked = Autostart.Enabled;
             loading = false;
             FillDevices();
+            ShowTierSettings();
         }
 
         void PullFromUi()
         {
             settings.Threshold = threshold.Value;
-            settings.AlertAfterSeconds = alertAfter.Value;
-            settings.AlertPauseSeconds = alertPause.Value;
+            settings.AlertAfterSeconds = alertAfter.Value / 10.0;
+            settings.AlertPauseSeconds = alertPause.Value / 10.0;
             settings.QuietScheduled = quietScheduled.Checked;
             settings.QuietFrom = quietFrom.Value;
             settings.QuietTo = quietTo.Value;
@@ -412,7 +459,6 @@ namespace MidnightManager
             settings.NagFrom = nagFrom.Value;
             settings.NagTo = nagTo.Value;
             settings.NagRampMinutes = nagRamp.Value;
-            settings.NagSound = nagSound.Checked;
         }
 
         /// <summary>A saved microphone that is unplugged shows as the default but stays saved.</summary>
@@ -451,7 +497,12 @@ namespace MidnightManager
             levelBar.Marker = settings.Threshold;
             quietFrom.Enabled = quietTo.Enabled = settings.QuietScheduled;
             sound.Enabled = soundPreview.Enabled = settings.Sound;
-            nagFrom.Enabled = nagTo.Enabled = nagRamp.Enabled = nagSound.Enabled = settings.Nag;
+            bannerColor.Enabled = settings.Banner;
+            bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
+            nagFrom.Enabled = nagTo.Enabled = nagRamp.Enabled = settings.Nag;
+            int tier = tierTabs.Selected;
+            tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
+            tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
 
             rampStart.Text = TimeWindow.Format(settings.NagFrom) + " bedtime";
             rampEnd.Text = "full force " + TimeWindow.Format(settings.NagFrom + settings.NagRampMinutes);
@@ -552,12 +603,26 @@ namespace MidnightManager
         void Alert()
         {
             lastAlert = DateTime.Now;
-            if (settings.Banner)
-                banner.Flash("Too loud", "Keep it down a little. People may be asleep.",
-                    Color.FromArgb(150, 28, 44), Color.FromArgb(214, 51, 108), TimeSpan.FromSeconds(3));
+            if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.Volume / 100.0);
             if (settings.Notification)
                 tray.ShowBalloonTip(4000, "Too loud", "You have been loud for a while. People may be asleep.", ToolTipIcon.Warning);
+        }
+
+        void FlashLoudBanner() => banner.Flash("Too loud", "Keep it down a little. People may be asleep.",
+            ColorTranslator.FromHtml(settings.BannerColor), TimeSpan.FromSeconds(3));
+
+        void PickBannerColor()
+        {
+            using (var dialog = new ColorDialog { Color = ColorTranslator.FromHtml(settings.BannerColor), FullOpen = true })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var c = dialog.Color;
+                settings.BannerColor = "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");
+            }
+            SaveSettings();
+            Apply();
+            FlashLoudBanner();
         }
 
         void PreviewSound() => Sounds.Play(settings.SoundId, settings.Volume / 100.0);
@@ -565,41 +630,66 @@ namespace MidnightManager
 
         void Nag(NagTier tier, DateTime now)
         {
+            int index = (int)tier;
             string title = NagMessages.Title(tier, random);
             string body = NagMessages.Body(tier, random, now.ToString("HH:mm"));
-            bool sound = settings.NagSound && UserIdle.Duration < AwayAfter;
-            double loudness = settings.Volume / 100.0;
 
-            switch (tier)
+            switch (settings.NagAlerts[index])
             {
-                case NagTier.Gentle:
-                    tray.ShowBalloonTip(8000, title, body, ToolTipIcon.Info);
+                case NagAlert.Notification:
+                    tray.ShowBalloonTip(8000, title, body, tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
                     break;
-                case NagTier.Firm:
-                    banner.Flash(title, body, Color.FromArgb(67, 56, 202), Color.FromArgb(126, 34, 206), TimeSpan.FromSeconds(6));
-                    if (sound) Sounds.Play(Sounds.Chime, loudness * 0.5);
+                case NagAlert.Banner:
+                    banner.Flash(title, body, Theme.TierBannerColor(tier), TimeSpan.FromSeconds(4 + 2 * index));
                     break;
-                case NagTier.Harsh:
-                    banner.Flash(title, body, Color.FromArgb(126, 34, 206), Color.FromArgb(190, 24, 93), TimeSpan.FromSeconds(10));
-                    if (sound) Sounds.Play(Sounds.Pulse, loudness * 0.8);
-                    break;
-                default:
+                case NagAlert.FullScreen:
                     if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
                     overlay.Present(title, body);
-                    if (sound) Sounds.Play(Sounds.Siren, loudness);
                     break;
             }
+
+            int sound = settings.NagSounds[index];
+            if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
+                Sounds.Play(sound, settings.NagVolumes[index] / 100.0);
         }
 
-        static string Effects(NagTier tier)
+        void ShowTierSettings()
         {
-            switch (tier)
-            {
-                case NagTier.Gentle: return "Notification";
-                case NagTier.Firm: return "Banner and chime";
-                case NagTier.Harsh: return "Long banner and beeps";
-                default: return "Full screen and siren";
-            }
+            int tier = tierTabs.Selected;
+            loading = true;
+            tierAlert.SelectedIndex = (int)settings.NagAlerts[tier];
+            tierSound.SelectedIndex = settings.NagSounds[tier] + 1;
+            tierVolume.Value = settings.NagVolumes[tier];
+            loading = false;
+            Apply();
+        }
+
+        void TierSettingChanged(object sender, EventArgs e)
+        {
+            if (loading) return;
+            int tier = tierTabs.Selected;
+            settings.NagAlerts[tier] = (NagAlert)Math.Max(0, tierAlert.SelectedIndex);
+            settings.NagSounds[tier] = tierSound.SelectedIndex - 1;
+            settings.NagVolumes[tier] = tierVolume.Value;
+            SaveSettings();
+            Apply();
+            ShowTonight(DateTime.Now);
+        }
+
+        void PreviewTierSound()
+        {
+            int tier = tierTabs.Selected;
+            if (settings.NagSounds[tier] != Settings.NoSound)
+                Sounds.Play(settings.NagSounds[tier], settings.NagVolumes[tier] / 100.0);
+        }
+
+        string Describe(NagTier tier)
+        {
+            var alert = settings.NagAlerts[(int)tier];
+            int sound = settings.NagSounds[(int)tier];
+            string what = alert == NagAlert.None ? "" : AlertNames[(int)alert];
+            if (sound != Settings.NoSound) what += (what.Length > 0 ? " + " : "") + Sounds.Names[sound];
+            return what.Length > 0 ? what : "Nothing";
         }
 
         void ShowTonight(DateTime now)
@@ -642,7 +732,7 @@ namespace MidnightManager
                 var offset = TimeSpan.FromMinutes(settings.NagRampMinutes * start);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
                 int every = (int)Math.Round(NagLadder.IntervalAt(start).TotalMinutes);
-                tierRows[i].Display(tier.ToString(), time, Effects(tier) + ", every " + every + " min", Theme.TierColor(tier), active && tier == currentTier);
+                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + every + " min", Theme.TierColor(tier), active && tier == currentTier);
             }
         }
 
