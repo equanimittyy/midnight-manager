@@ -56,7 +56,7 @@ namespace MidnightManager
         {
             secondsLeft = Math.Max(0, secondsLeft - 1);
             dismiss.Enabled = secondsLeft == 0;
-            dismiss.Text = secondsLeft == 0 ? "Fine. I'm going to bed." : "Wait " + secondsLeft + " s";
+            dismiss.Text = secondsLeft == 0 ? "Close" : "Wait " + secondsLeft + " s";
             if (secondsLeft == 0) countdown.Stop();
         }
 
