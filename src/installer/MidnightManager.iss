@@ -32,7 +32,7 @@ SolidCompression=yes
 
 [Tasks]
 ; Offered on a fresh install only. On an upgrade the app's own "Start with Windows" switch has the final word.
-Name: autostart; Description: "Start {#AppName} when I sign in (recommended)"; Check: not IsUpgrade
+Name: autostart; Description: "Start {#AppName} when Windows starts"; Check: not IsUpgrade
 
 [Files]
 Source: "{#BuildDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion

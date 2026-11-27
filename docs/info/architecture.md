@@ -72,7 +72,7 @@ The selected microphone is stored by its name. If that microphone is not connect
 The installer is per user and needs no admin rights. It installs to `%LOCALAPPDATA%\Programs\Midnight Manager`, adds a Start Menu entry, and registers an uninstaller.
 
 - Setup stops with a message if .NET Framework 4.8 is missing. Windows 10 includes it only from version 1903.
-- The "Start when I sign in" task is selected by default. It writes the same `Run` value as the app's "Start with Windows" switch. Setup offers the task only on a fresh install, so an upgrade keeps the choice that the user made in the app.
+- The "Start Midnight Manager when Windows starts" task is selected by default. It writes the same `Run` value as the app's "Start with Windows" switch. Setup offers the task only on a fresh install, so an upgrade keeps the choice that the user made in the app.
 - The uninstaller always deletes the `Run` value, because the app's switch can write it even when the task was not selected.
 - `AppMutex` uses the app's mutex name. Setup and the uninstaller therefore ask the user to quit the running app before they replace or delete files.
 - The `AppId` GUID in the script must never change. Windows uses it to match upgrades and the uninstaller to this app.
