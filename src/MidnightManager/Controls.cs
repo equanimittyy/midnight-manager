@@ -1,0 +1,686 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace MidnightManager
+{
+    abstract class SkinnedControl : Control
+    {
+        protected bool Hot, Down;
+        protected Point Pointer;
+
+        protected SkinnedControl()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected Graphics Begin(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? Theme.Background);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            return g;
+        }
+
+        protected static void Write(Graphics g, string text, Font font, Rectangle bounds, Color color, TextFormatFlags flags)
+        {
+            TextRenderer.DrawText(g, text, font, bounds, color, flags | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { Hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { Hot = Down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseMove(MouseEventArgs e) { Pointer = e.Location; base.OnMouseMove(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Down = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { Down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
+    }
+
+    sealed class Card : Panel
+    {
+        public Card()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.Card;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? Theme.Background);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 14 * Theme.Scale))
+            using (var fill = new SolidBrush(BackColor))
+            using (var edge = new Pen(Theme.Line))
+            {
+                g.FillPath(fill, shape);
+                g.DrawPath(edge, shape);
+            }
+        }
+    }
+
+    sealed class MoonTile : SkinnedControl
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            var area = new RectangleF(0, 0, Width - 1, Height - 1);
+            using (var tile = new LinearGradientBrush(area, Theme.Indigo, Theme.Violet, 45f))
+                MoonGlyph.Paint(g, area, tile);
+        }
+    }
+
+    sealed class Pill : SkinnedControl
+    {
+        Color tint = Theme.Muted;
+
+        public Color Tint
+        {
+            get => tint;
+            set { tint = value; Invalidate(); }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            if (Text.Length > 0) Theme.DrawPill(g, ClientRectangle, Text, tint, Font);
+        }
+    }
+
+    sealed class Toggle : SkinnedControl
+    {
+        readonly Timer slide = new Timer { Interval = 15 };
+        bool on;
+        float knob;
+
+        public event EventHandler Changed;
+
+        public Toggle()
+        {
+            Cursor = Cursors.Hand;
+            slide.Tick += (s, e) =>
+            {
+                float target = on ? 1 : 0;
+                knob += (target - knob) * 0.35f;
+                if (Math.Abs(target - knob) < 0.02f)
+                {
+                    knob = target;
+                    slide.Stop();
+                }
+                Invalidate();
+            };
+        }
+
+        public bool Checked
+        {
+            get => on;
+            set
+            {
+                if (on == value) return;
+                on = value;
+                if (IsHandleCreated && Visible) slide.Start();
+                else knob = on ? 1 : 0;
+                Invalidate();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            Checked = !Checked;
+            base.OnClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            float h = Height * 0.8f, w = h * 1.75f;
+            var track = new RectangleF(Width - w - 1, (Height - h) / 2, w, h);
+            using (var shape = Theme.Rounded(track, h / 2))
+            {
+                using (var off = new SolidBrush(Hot ? Theme.FieldHover : Theme.Field))
+                    g.FillPath(off, shape);
+                if (knob > 0)
+                    using (var lit = Theme.Gradient(track, Theme.WithAlpha(Theme.Indigo, (int)(255 * knob)), Theme.WithAlpha(Theme.Violet, (int)(255 * knob))))
+                        g.FillPath(lit, shape);
+                using (var edge = new Pen(Theme.Line))
+                    g.DrawPath(edge, shape);
+            }
+
+            float inset = h * 0.16f, d = h - 2 * inset;
+            float x = track.X + inset + knob * (w - 2 * inset - d);
+            using (var dot = new SolidBrush(Theme.Blend(Theme.Muted, Color.White, knob)))
+                g.FillEllipse(dot, x, track.Y + inset, d, d);
+
+            Write(g, Text, Font, new Rectangle(0, 0, (int)track.X - 8, Height), Enabled ? Theme.Text : Theme.Dim,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    sealed class Slider : SkinnedControl
+    {
+        int current;
+        bool dragging;
+
+        public int Minimum = 0, Maximum = 100;
+        public event EventHandler Changed;
+        public event EventHandler Released;
+
+        public Slider() { Cursor = Cursors.Hand; }
+
+        public int Value
+        {
+            get => current;
+            set
+            {
+                int clamped = Math.Max(Minimum, Math.Min(Maximum, value));
+                if (clamped == current) return;
+                current = clamped;
+                Invalidate();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        float Knob => Height * 0.6f;
+
+        RectangleF Track
+        {
+            get
+            {
+                float thickness = Math.Max(4, Height * 0.18f);
+                return new RectangleF(Knob / 2, (Height - thickness) / 2, Width - Knob, thickness);
+            }
+        }
+
+        void Seek(int x)
+        {
+            var track = Track;
+            float fraction = Math.Max(0, Math.Min(1, (x - track.X) / track.Width));
+            Value = Minimum + (int)Math.Round(fraction * (Maximum - Minimum));
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Enabled) return;
+            dragging = true;
+            Seek(e.X);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragging) Seek(e.X);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!dragging) return;
+            dragging = false;
+            Released?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Enabled) Value += Math.Sign(e.Delta);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            var track = Track;
+            float d = Knob, cy = Height / 2f;
+            float cx = track.X + track.Width * (current - Minimum) / Math.Max(1, Maximum - Minimum);
+
+            using (var shape = Theme.Rounded(track, track.Height / 2))
+            using (var empty = new SolidBrush(Theme.Field))
+                g.FillPath(empty, shape);
+
+            var filled = new RectangleF(track.X, track.Y, Math.Max(track.Height, cx - track.X), track.Height);
+            using (var shape = Theme.Rounded(filled, track.Height / 2))
+            using (var fill = Enabled ? (Brush)Theme.Gradient(track, Theme.Indigo, Theme.Violet) : new SolidBrush(Theme.Dim))
+                g.FillPath(fill, shape);
+
+            if (Enabled && (Hot || dragging))
+                using (var halo = new SolidBrush(Theme.WithAlpha(Theme.Violet, 50)))
+                    g.FillEllipse(halo, cx - d * 0.8f, cy - d * 0.8f, d * 1.6f, d * 1.6f);
+            using (var knob = new SolidBrush(Enabled ? Color.White : Theme.Muted))
+                g.FillEllipse(knob, cx - d / 2, cy - d / 2, d, d);
+        }
+    }
+
+    sealed class Stepper : SkinnedControl
+    {
+        readonly Timer repeat = new Timer();
+        int current, direction;
+
+        public int Minimum = 0, Maximum = 100, Step = 1;
+        /// <summary>When set, the range is [Minimum, Maximum) and stepping past either end comes round, as on a clock.</summary>
+        public bool Wraps;
+        public Func<int, string> Format = v => v.ToString();
+        public event EventHandler Changed;
+
+        public Stepper()
+        {
+            Cursor = Cursors.Hand;
+            repeat.Tick += (s, e) =>
+            {
+                repeat.Interval = 80;
+                Value += direction * Step;
+            };
+        }
+
+        public int Value
+        {
+            get => current;
+            set
+            {
+                int span = Maximum - Minimum;
+                int next = Wraps ? ((value - Minimum) % span + span) % span + Minimum : Math.Max(Minimum, Math.Min(Maximum, value));
+                if (next == current) return;
+                current = next;
+                Invalidate();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        RectangleF Minus => new RectangleF(0, 0, Height, Height);
+        RectangleF Plus => new RectangleF(Width - Height, 0, Height, Height);
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Enabled) return;
+            direction = Minus.Contains(e.Location) ? -1 : Plus.Contains(e.Location) ? 1 : 0;
+            if (direction == 0) return;
+            Value += direction * Step;
+            repeat.Interval = 400;
+            repeat.Start();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); repeat.Stop(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); repeat.Stop(); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Invalidate(); }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Enabled) Value += Math.Sign(e.Delta) * Step;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), (Height - 1.5f) / 2))
+            using (var fill = new SolidBrush(Theme.Field))
+            using (var edge = new Pen(Theme.Line))
+            {
+                g.FillPath(fill, shape);
+                g.DrawPath(edge, shape);
+            }
+            DrawButton(g, Minus, false);
+            DrawButton(g, Plus, true);
+            Write(g, Format(current), Font, new Rectangle(Height, 0, Width - 2 * Height, Height), Enabled ? Theme.Text : Theme.Dim,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        void DrawButton(Graphics g, RectangleF area, bool plus)
+        {
+            bool hot = Enabled && Hot && area.Contains(Pointer);
+            var circle = RectangleF.Inflate(area, -area.Height * 0.16f, -area.Height * 0.16f);
+            if (hot)
+                using (var fill = new SolidBrush(Down ? Theme.Line : Theme.FieldHover))
+                    g.FillEllipse(fill, circle);
+
+            float arm = area.Height * 0.15f, cx = area.X + area.Width / 2, cy = area.Y + area.Height / 2;
+            using (var pen = new Pen(!Enabled ? Theme.Dim : hot ? Theme.Text : Theme.Muted, Math.Max(1.5f, area.Height * 0.055f)))
+            {
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                g.DrawLine(pen, cx - arm, cy, cx + arm, cy);
+                if (plus) g.DrawLine(pen, cx, cy - arm, cx, cy + arm);
+            }
+        }
+    }
+
+    sealed class FlatButton : SkinnedControl
+    {
+        public bool Primary;
+        public bool PlayGlyph;
+
+        public FlatButton() { Cursor = Cursors.Hand; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            var area = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var shape = Theme.Rounded(area, Height * 0.28f))
+            {
+                if (Primary && Enabled)
+                {
+                    using (var fill = Theme.Gradient(area, Theme.Blend(Theme.Indigo, Color.Black, 0.15f), Theme.Blend(Theme.Violet, Color.Black, 0.2f)))
+                        g.FillPath(fill, shape);
+                    if (Hot)
+                        using (var tint = new SolidBrush(Down ? Color.FromArgb(50, Color.Black) : Color.FromArgb(30, Color.White)))
+                            g.FillPath(tint, shape);
+                }
+                else
+                {
+                    using (var fill = new SolidBrush(!Enabled ? Theme.Field : Down ? Theme.Line : Hot ? Theme.FieldHover : Theme.Field))
+                        g.FillPath(fill, shape);
+                    using (var edge = new Pen(Theme.Line))
+                        g.DrawPath(edge, shape);
+                }
+            }
+
+            Color ink = !Enabled ? Theme.Dim : Primary ? Color.White : Hot && PlayGlyph ? Theme.Violet : Theme.Text;
+            if (PlayGlyph)
+            {
+                float s = Height * 0.2f, cx = Width / 2f + s * 0.15f, cy = Height / 2f;
+                using (var fill = new SolidBrush(ink))
+                    g.FillPolygon(fill, new[] { new PointF(cx - s * 0.7f, cy - s), new PointF(cx + s, cy), new PointF(cx - s * 0.7f, cy + s) });
+            }
+            else
+            {
+                Write(g, Text, Font, ClientRectangle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+    }
+
+    sealed class Dropdown : SkinnedControl
+    {
+        public readonly List<string> Items = new List<string>();
+        int selected = -1;
+
+        public event EventHandler Changed;
+        /// <summary>Raised before the list opens, so the owner can refresh <see cref="Items"/>.</summary>
+        public event EventHandler Opening;
+
+        public Dropdown() { Cursor = Cursors.Hand; }
+
+        public int SelectedIndex
+        {
+            get => selected;
+            set
+            {
+                if (selected == value) return;
+                selected = value;
+                Invalidate();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public string SelectedItem => selected >= 0 && selected < Items.Count ? Items[selected] : null;
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            if (!Enabled) return;
+            Opening?.Invoke(this, EventArgs.Empty);
+
+            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Font };
+            for (int i = 0; i < Items.Count; i++)
+            {
+                int index = i;
+                var item = new ToolStripMenuItem(Items[i]) { Padding = new Padding(4, 5, 4, 5) };
+                if (i == selected) item.Font = new Font(Font, FontStyle.Bold);
+                item.Click += (s, a) => SelectedIndex = index;
+                menu.Items.Add(item);
+            }
+            menu.MinimumSize = new Size(Width, 0);
+            menu.Closed += (s, a) => BeginInvoke(new Action(menu.Dispose));
+            menu.Show(this, new Point(0, Height + 4));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height * 0.28f))
+            using (var fill = new SolidBrush(Enabled && Hot ? Theme.FieldHover : Theme.Field))
+            using (var edge = new Pen(Theme.Line))
+            {
+                g.FillPath(fill, shape);
+                g.DrawPath(edge, shape);
+            }
+
+            int left = (int)(Height * 0.4f);
+            Write(g, SelectedItem ?? "", Font, new Rectangle(left, 0, Width - left - Height, Height), Enabled ? Theme.Text : Theme.Dim,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+
+            float s = Height * 0.11f, cx = Width - Height * 0.5f, cy = Height / 2f;
+            using (var pen = new Pen(Enabled ? Theme.Muted : Theme.Dim, Math.Max(1.5f, Height * 0.05f)))
+            {
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) });
+            }
+        }
+    }
+
+    sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new DarkMenuColors()) { RoundedEdges = false; }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Dim;
+            base.OnRenderItemText(e);
+        }
+    }
+
+    sealed class DarkMenuColors : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => Theme.Card;
+        public override Color ImageMarginGradientBegin => Theme.Card;
+        public override Color ImageMarginGradientMiddle => Theme.Card;
+        public override Color ImageMarginGradientEnd => Theme.Card;
+        public override Color MenuBorder => Theme.Line;
+        public override Color MenuItemBorder => Theme.FieldHover;
+        public override Color MenuItemSelected => Theme.FieldHover;
+        public override Color MenuItemSelectedGradientBegin => Theme.FieldHover;
+        public override Color MenuItemSelectedGradientEnd => Theme.FieldHover;
+        public override Color SeparatorDark => Theme.Line;
+        public override Color SeparatorLight => Theme.Card;
+    }
+
+    sealed class Readout : SkinnedControl
+    {
+        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), pill = Theme.Bold(9f);
+        string headline = "–", suffix = "", state = "";
+        Color stateColor = Theme.Muted;
+
+        public void Display(string headline, string suffix, string state, Color stateColor)
+        {
+            this.headline = headline;
+            this.suffix = suffix;
+            this.state = state;
+            this.stateColor = stateColor;
+            Invalidate();
+        }
+
+        static float Ascent(Graphics g, Font font)
+        {
+            var family = font.FontFamily;
+            return font.SizeInPoints * g.DpiY / 72f * family.GetCellAscent(font.Style) / family.GetEmHeight(font.Style);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            const TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.Top;
+            var size = TextRenderer.MeasureText(g, headline, big, Size.Empty, TextFormatFlags.NoPadding);
+            int top = (Height - size.Height) / 2;
+            Write(g, headline, big, new Rectangle(0, top, size.Width + 4, size.Height), Theme.Text, flags);
+
+            if (suffix.Length > 0)
+            {
+                int baseline = (int)(top + Ascent(g, big));
+                var suffixSize = TextRenderer.MeasureText(g, suffix, small, Size.Empty, TextFormatFlags.NoPadding);
+                var at = new Rectangle(size.Width + (int)(6 * Theme.Scale), baseline - (int)Ascent(g, small), suffixSize.Width + 4, suffixSize.Height);
+                Write(g, suffix, small, at, Theme.Dim, flags);
+            }
+
+            if (state.Length > 0) Theme.DrawPill(g, ClientRectangle, state, stateColor, pill);
+        }
+    }
+
+    /// <summary>Level, Marker, and the argument of ColorAt all run from 0 to 100.</summary>
+    sealed class SegmentBar : SkinnedControl
+    {
+        const int Segments = 30;
+        double level;
+        double marker = -1;
+
+        public Func<double, Color> ColorAt = _ => Theme.Green;
+
+        public double Level
+        {
+            get => level;
+            set { level = value; Invalidate(); }
+        }
+
+        /// <summary>A value below 0 hides the marker.</summary>
+        public double Marker
+        {
+            get => marker;
+            set { marker = value; Invalidate(); }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            float top = marker >= 0 ? Height * 0.24f : 0, gap = Math.Max(2f, Width / 150f);
+            float width = (Width - gap * (Segments - 1)) / Segments, height = Height - top;
+
+            for (int i = 0; i < Segments; i++)
+            {
+                double center = (i + 0.5) * 100 / Segments;
+                Color color = ColorAt(center);
+                var segment = new RectangleF(i * (width + gap), top, width, height);
+                using (var shape = Theme.Rounded(segment, Math.Min(width, height) * 0.3f))
+                using (var fill = new SolidBrush(level >= center ? color : Theme.Blend(Theme.Card, color, 0.14f)))
+                    g.FillPath(fill, shape);
+            }
+
+            if (marker < 0) return;
+            float x = Math.Max(2, Math.Min(Width - 2, (float)(marker / 100 * Segments) * (width + gap) - gap / 2));
+            float arrow = top * 0.9f;
+            g.FillPolygon(Brushes.White, new[] { new PointF(x - arrow / 2, 0), new PointF(x + arrow / 2, 0), new PointF(x, top * 0.8f) });
+            using (var pen = new Pen(Color.FromArgb(230, Color.White), Math.Max(1.5f, Width / 220f)))
+                g.DrawLine(pen, x, top, x, Height);
+        }
+    }
+
+    sealed class TabStrip : SkinnedControl
+    {
+        readonly string[] tabs;
+        int selected;
+
+        public event EventHandler Changed;
+
+        public TabStrip(params string[] tabs)
+        {
+            this.tabs = tabs;
+            Cursor = Cursors.Hand;
+        }
+
+        public int Selected
+        {
+            get => selected;
+            set
+            {
+                if (selected == value) return;
+                selected = value;
+                Invalidate();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        RectangleF TabArea(int index)
+        {
+            float width = (Width - 1f) / tabs.Length;
+            return new RectangleF(index * width, 0, width, Height - 1);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+                Selected = Math.Max(0, Math.Min(tabs.Length - 1, e.X * tabs.Length / Math.Max(1, Width)));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+            using (var fill = new SolidBrush(Theme.Card))
+            using (var edge = new Pen(Theme.Line))
+            {
+                g.FillPath(fill, shape);
+                g.DrawPath(edge, shape);
+            }
+
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                var area = TabArea(i);
+                if (i == selected)
+                {
+                    var inner = RectangleF.Inflate(area, -3, -3);
+                    using (var shape = Theme.Rounded(inner, inner.Height / 2))
+                    using (var fill = Theme.Gradient(inner, Theme.Blend(Theme.Indigo, Color.Black, 0.15f), Theme.Blend(Theme.Violet, Color.Black, 0.2f)))
+                        g.FillPath(fill, shape);
+                }
+                bool hot = Hot && area.Contains(Pointer);
+                Color ink = i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
+                Write(g, tabs[i], Font, Rectangle.Round(area), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+    }
+
+    sealed class TierRow : SkinnedControl
+    {
+        readonly Font name = Theme.Bold(9.5f), detail = Theme.Regular(8.75f);
+        string title = "", time = "", description = "";
+        Color dot = Theme.Muted;
+        bool current;
+
+        public void Display(string title, string time, string description, Color dot, bool current)
+        {
+            this.title = title;
+            this.time = time;
+            this.description = description;
+            this.dot = dot;
+            this.current = current;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            if (current)
+                using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height * 0.25f))
+                using (var fill = new SolidBrush(Theme.Field))
+                    g.FillPath(fill, shape);
+
+            float d = Height * 0.22f, pad = Height * 0.25f;
+            using (var brush = new SolidBrush(dot))
+                g.FillEllipse(brush, pad, Height * 0.3f - d / 2, d, d);
+
+            int textX = (int)(pad * 2 + d), half = Height / 2;
+            var nameSize = TextRenderer.MeasureText(g, title, name, Size.Empty, TextFormatFlags.NoPadding);
+            Write(g, title, name, new Rectangle(textX, 0, nameSize.Width + 2, half + 2), Theme.Text, TextFormatFlags.Left | TextFormatFlags.Bottom);
+            Write(g, time, detail, new Rectangle(textX + nameSize.Width + (int)(8 * Theme.Scale), 0, Width, half + 1), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.Bottom);
+            Write(g, description, detail, new Rectangle(textX, half + 2, Width - textX, half - 2), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
+        }
+    }
+}

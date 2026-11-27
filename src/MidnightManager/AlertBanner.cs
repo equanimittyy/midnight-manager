@@ -1,0 +1,114 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace MidnightManager
+{
+    /// <summary>
+    /// A strip at the top of the screen, above every window. It never takes focus and lets clicks through,
+    /// so it cannot interrupt typing or a game, and it fades out by itself.
+    /// </summary>
+    sealed class AlertBanner : Form
+    {
+        const int ExTopMost = 0x8, ExTransparent = 0x20, ExToolWindow = 0x80, ExNoActivate = 0x08000000;
+        const double FullOpacity = 0.96;
+        static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), FadeOut = TimeSpan.FromMilliseconds(600);
+
+        readonly Timer fade = new Timer { Interval = 25 };
+        readonly Font titleFont = Theme.Bold(21f), messageFont = Theme.Regular(11f);
+        string title = "", message = "";
+        Color from, to;
+        DateTime shownAt;
+        TimeSpan hold;
+
+        public AlertBanner()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            DoubleBuffered = true;
+            Opacity = 0;
+            Size = new Size((int)(560 * Theme.Scale), (int)(104 * Theme.Scale));
+            fade.Tick += (s, e) => Animate();
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                parameters.ExStyle |= ExTopMost | ExTransparent | ExToolWindow | ExNoActivate;
+                return parameters;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.StyleWindow(Handle);
+        }
+
+        public void Flash(string title, string message, Color from, Color to, TimeSpan hold)
+        {
+            this.title = title;
+            this.message = message;
+            this.from = from;
+            this.to = to;
+            this.hold = hold;
+            var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + (int)(40 * Theme.Scale));
+            shownAt = DateTime.Now;
+            Opacity = 0.05;
+            if (!Visible) Show();
+            Invalidate();
+            fade.Start();
+        }
+
+        void Animate()
+        {
+            var age = DateTime.Now - shownAt;
+            if (age < FadeIn)
+            {
+                Opacity = FullOpacity * age.TotalMilliseconds / FadeIn.TotalMilliseconds;
+                return;
+            }
+            var fading = age - FadeIn - hold;
+            if (fading < TimeSpan.Zero)
+            {
+                Opacity = FullOpacity;
+                return;
+            }
+            double left = FullOpacity * (1 - fading.TotalMilliseconds / FadeOut.TotalMilliseconds);
+            if (left > 0.02)
+            {
+                Opacity = left;
+                return;
+            }
+            fade.Stop();
+            Hide();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var fill = new LinearGradientBrush(ClientRectangle, from, to, 0f))
+                g.FillRectangle(fill, ClientRectangle);
+
+            float h = Height, size = h * 0.54f;
+            var icon = new RectangleF(h * 0.24f, (h - size) / 2, size, size);
+            using (var tile = new SolidBrush(Color.FromArgb(50, Color.White)))
+                MoonGlyph.Paint(g, icon, tile);
+
+            int x = (int)(icon.Right + h * 0.2f);
+            TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, 0, Width - x, (int)(h * 0.58f)), Color.White,
+                TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, message, messageFont, new Rectangle(x, (int)(h * 0.6f), Width - x - (int)(h * 0.2f), (int)(h * 0.36f)),
+                Color.FromArgb(232, 232, 245),
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+    }
+}
