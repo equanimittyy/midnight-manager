@@ -40,19 +40,19 @@ Bedtime nagging is off by default. The user turns it on with the "Nag me to go t
 
 - **Intensity** goes linearly from 0 at the start time to 1/3 at the ideal bedtime. It then goes linearly from 1/3 to 1 ("full force") over the ramp, and it stays at 1 until the stop time.
 - **Tier** is one of four. The Gentle tier is the wind-down before the ideal bedtime. The Firm tier starts at the ideal bedtime, the Harsh tier starts halfway through the ramp, and the Relentless tier starts at the end of the ramp. If the start time and the ideal bedtime are the same, there is no Gentle phase.
-- **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
+- **Gap** to the next nag is the interval of the current tier. The user sets it for each tier with the "Every" stepper on the Bedtime tab, in whole minutes, at least 1 minute (30, 15, 6, and 3 minutes by default). Like the quiet-hours timing steppers, it takes a typed value on a double-click. A new tier nags at once, so the first nag of each tier comes at the tier's start time instead of at the end of the previous tier's longer gap. The "next nag" time in the window is therefore exact.
 - **Ramp** comes from the user's recent nights, from 30 minutes to 4 hours (see [Habit](#habit)). The user does not set it.
 
-The clock and the habit decide when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
+The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime tab, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
 
 The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
 With the default schedule, no history (a 2-hour ramp), and the default tier settings, the tiers are as follows:
 
-| Tier | Starts | Gap at start | Alert | Sound |
+| Tier | Starts | Every | Alert | Sound |
 |---|---|---|---|---|
 | Gentle | 10:00 PM | 30 min | Notification | None |
-| Firm | 11:00 PM | 14 min | Banner (6 s) | Ding at 35 % |
+| Firm | 11:00 PM | 15 min | Banner (6 s) | Ding at 35 % |
 | Harsh | 12:00 AM | 6 min | Banner (8 s) | Phone at 55 % |
 | Relentless | 1:00 AM | 3 min | Full screen | Alarm at 75 % |
 

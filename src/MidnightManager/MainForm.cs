@@ -77,6 +77,7 @@ namespace MidnightManager
         Dropdown tierAlert, tierSound;
         FlatButton tierSoundPreview;
         Slider tierVolume;
+        Stepper tierInterval;
         Label tierVolumeValue;
         Stepper nagFrom, nagBedtime, nagTo;
         Slider harshness;
@@ -321,27 +322,31 @@ namespace MidnightManager
             rampStart = Note(tonight, "", 18, 146, Theme.Dim);
             rampEnd = new Label { ForeColor = Theme.Dim, TextAlign = ContentAlignment.TopRight, Bounds = new Rectangle(col - 18 - 200, 146, 200, 20) };
             tonight.Controls.Add(rampEnd);
-            nextNag = new Label { Font = Theme.Regular(10f), Bounds = new Rectangle(18, 178, inner, 24) };
+            nextNag = new Label { Font = Theme.Regular(10f), Bounds = new Rectangle(18, 174, inner, 24) };
             tonight.Controls.Add(nextNag);
 
-            Divider(tonight, 18, 216, inner);
-            tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless") { Bounds = new Rectangle(18, 230, inner, 32), Font = Theme.Bold(9f) };
+            Divider(tonight, 18, 208, inner);
+            tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless") { Bounds = new Rectangle(18, 220, inner, 32), Font = Theme.Bold(9f) };
             tierTabs.Changed += (s, e) => ShowTierSettings();
             tonight.Controls.Add(tierTabs);
 
-            Note(tonight, "Alert", 18, 284);
-            tierAlert = new Dropdown { Bounds = new Rectangle(100, 278, inner - 82 - 44 - 34, 32) };
+            Note(tonight, "Every", 18, 270);
+            tierInterval = AddStepper(tonight, 100, 264, 140, 1, TimeWindow.MinutesPerDay, 1, minutes => minutes + " min", changed: TierSettingChanged);
+            tierInterval.Parse = Stepping.ParseMinutes;
+
+            Note(tonight, "Alert", 18, 308);
+            tierAlert = new Dropdown { Bounds = new Rectangle(100, 302, inner - 82 - 44 - 34, 32) };
             tierAlert.Items.AddRange(AlertNames);
             tierAlert.Changed += TierSettingChanged;
             tonight.Controls.Add(tierAlert);
-            tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 281, 26, 26), "Nag text for this tier", tierAlert,
+            tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 305, 26, 26), "Nag text for this tier", tierAlert,
                 () => TierTexts(tierTabs.Selected),
                 () => TierDefaults((NagTier)tierTabs.Selected), SetTierText);
-            tierBannerColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 281, 26, 26), "Banner colour for this tier.",
+            tierBannerColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 305, 26, 26), "Banner colour for this tier.",
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
 
-            Note(tonight, "Sound", 18, 324);
-            tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32), CanRemove = index => CustomSoundAt(index, true) >= 0 };
+            Note(tonight, "Sound", 18, 346);
+            tierSound = new Dropdown { Bounds = new Rectangle(100, 340, inner - 82 - 44, 32), CanRemove = index => CustomSoundAt(index, true) >= 0 };
             tierSound.Changed += (s, e) =>
             {
                 int tier = tierTabs.Selected;
@@ -351,16 +356,16 @@ namespace MidnightManager
             };
             tierSound.Removed += index => RemoveSound(CustomSoundAt(index, true));
             tonight.Controls.Add(tierSound);
-            tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, 318, 38, 32) };
+            tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, 340, 38, 32) };
             tierSoundPreview.Click += (s, e) => PreviewTierSound();
             tonight.Controls.Add(tierSoundPreview);
 
-            Note(tonight, "Volume", 18, 364);
-            tierVolume = new Slider { Bounds = new Rectangle(96, 357, col - 18 - 96 - 50, 30) };
+            Note(tonight, "Volume", 18, 385);
+            tierVolume = new Slider { Bounds = new Rectangle(96, 378, col - 18 - 96 - 50, 30) };
             tierVolume.Changed += TierSettingChanged;
             tierVolume.Released += (s, e) => PreviewTierSound();
             tonight.Controls.Add(tierVolume);
-            tierVolumeValue = ValueLabel(tonight, col - 18 - 48, 357, 48, 30);
+            tierVolumeValue = ValueLabel(tonight, col - 18 - 48, 378, 48, 30);
 
             var test = new FlatButton { Text = "Test nag", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(m + 130, leftHeight + gap, col - 130, buttonHeight) };
             test.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle, DateTime.Now);
@@ -482,14 +487,15 @@ namespace MidnightManager
             return toggle;
         }
 
-        Stepper AddStepper(Control parent, int x, int y, int width, int min, int max, int step, Func<int, string> format, bool wraps = false)
+        Stepper AddStepper(Control parent, int x, int y, int width, int min, int max, int step, Func<int, string> format, bool wraps = false,
+            EventHandler changed = null)
         {
             var stepper = new Stepper
             {
                 Bounds = new Rectangle(x, y, width, 32), Font = Theme.Bold(9.5f),
                 Minimum = min, Maximum = max, Step = step, Format = format, Wraps = wraps,
             };
-            stepper.Changed += SettingChanged;
+            stepper.Changed += changed ?? SettingChanged;
             parent.Controls.Add(stepper);
             return stepper;
         }
@@ -629,6 +635,7 @@ namespace MidnightManager
             nagger.StartMinute = settings.NagFrom;
             nagger.BedtimeMinute = settings.NagBedtime;
             nagger.StopMinute = settings.NagTo;
+            nagger.IntervalMinutes = settings.NagIntervals;
 
             thresholdValue.Text = settings.Threshold.ToString();
             volumeValue.Text = settings.Volume + " %";
@@ -953,6 +960,7 @@ namespace MidnightManager
             tierAlert.Checks = TierAlerts.Select(alert => alert[tier]).ToArray();
             ShowSound(tierSound, true, settings.NagSounds[tier], settings.NagSoundFiles[tier]);
             tierVolume.Value = settings.NagVolumes[tier];
+            tierInterval.Value = settings.NagIntervals[tier];
             loading = false;
             Apply();
         }
@@ -965,6 +973,7 @@ namespace MidnightManager
             var alerts = TierAlerts;
             for (int alert = 0; alert < alerts.Length; alert++) alerts[alert][tier] = tierAlert.Checks[alert];
             settings.NagVolumes[tier] = tierVolume.Value;
+            settings.NagIntervals[tier] = tierInterval.Value;
             SaveSettings();
             Apply();
             ShowTonight(DateTime.Now);
@@ -1029,8 +1038,7 @@ namespace MidnightManager
                 var tier = (NagTier)i;
                 var offset = nagger.TierOffset(tier);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                int every = (int)Math.Round(NagLadder.IntervalAt(NagLadder.TierStart(tier)).TotalMinutes);
-                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + every + " min", Theme.TierColor(tier), active && tier == currentTier);
+                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), active && tier == currentTier);
             }
         }
 

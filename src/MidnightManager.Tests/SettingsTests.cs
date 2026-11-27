@@ -45,6 +45,12 @@ public class SettingsTests
         Assert.Equal(100, settings.NagHarshness);
     }
 
+    [Fact]
+    public void TierIntervalsAreAtLeastOneMinute()
+    {
+        Assert.Equal(new[] { 1, 15, 6, TimeWindow.MinutesPerDay }, Settings.Parse(new[] { "NagIntervals=0,15,6,5000" }).NagIntervals);
+    }
+
     [Theory]
     [InlineData(23 * 60, 23 * 60)]
     [InlineData(21 * 60, 22 * 60)]

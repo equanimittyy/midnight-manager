@@ -26,10 +26,14 @@ namespace MidnightManager.Core
             return stops[0];
         }
 
-        public static int? ParseTenths(string text)
+        public static int? ParseTenths(string text) => Parse(text, 10, "sec", "s");
+
+        public static int? ParseMinutes(string text) => Parse(text, 1, "min", "m");
+
+        static int? Parse(string text, int scale, params string[] units)
         {
             text = text.Trim().ToLowerInvariant();
-            foreach (var unit in new[] { "sec", "s" })
+            foreach (var unit in units)
             {
                 if (!text.EndsWith(unit)) continue;
                 text = text.Substring(0, text.Length - unit.Length).TrimEnd();
@@ -37,10 +41,10 @@ namespace MidnightManager.Core
             }
             // Accept the decimal comma too, whatever the Windows region setting says.
             text = text.Replace(',', '.');
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || double.IsNaN(seconds) || double.IsInfinity(seconds))
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || double.IsNaN(value) || double.IsInfinity(value))
                 return null;
             // Bounded before the cast so a huge number cannot overflow; the caller clamps to its own range.
-            return (int)Math.Round(Math.Max(-1e6, Math.Min(1e6, seconds)) * 10, MidpointRounding.AwayFromZero);
+            return (int)Math.Round(Math.Max(-1e6, Math.Min(1e6, value)) * scale, MidpointRounding.AwayFromZero);
         }
     }
 }

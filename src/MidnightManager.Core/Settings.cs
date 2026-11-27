@@ -57,6 +57,7 @@ namespace MidnightManager.Core
         public int NagTo = 6 * 60;
         public int NagHarshness = 50;
         // One entry per NagTier, Gentle first.
+        public int[] NagIntervals = { 30, 15, 6, 3 };
         public bool[] NagNotifications = { true, false, false, false };
         public bool[] NagBanners = { false, true, true, false };
         public bool[] NagSoftFullScreens = { false, false, false, false };
@@ -168,6 +169,7 @@ namespace MidnightManager.Core
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);
                 if (NagSounds[tier] == CustomSound && NagSoundFiles[tier].Length == 0) NagSounds[tier] = DefaultNagSounds[tier];
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
+                NagIntervals[tier] = Limit(NagIntervals[tier], 1, TimeWindow.MinutesPerDay);
                 if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }
             // Adding the pickers' files carries over settings saved before this list existed. An empty list reads back

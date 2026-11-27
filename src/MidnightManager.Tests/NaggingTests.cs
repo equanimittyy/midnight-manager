@@ -52,12 +52,24 @@ public class NaggingTests
     }
 
     [Fact]
-    public void IntervalShrinksFromSlowestToFastest()
+    public void EachTierNagsAtItsOwnInterval()
     {
-        Assert.Equal(NagLadder.SlowestInterval, NagLadder.IntervalAt(0));
-        Assert.Equal(NagLadder.FastestInterval.TotalSeconds, NagLadder.IntervalAt(1).TotalSeconds, 6);
-        for (double t = 0; t < 1; t += 0.05)
-            Assert.True(NagLadder.IntervalAt(t + 0.05) < NagLadder.IntervalAt(t));
+        var scheduler = Scheduler();
+        scheduler.IntervalMinutes = new[] { 30, 10, 6, 3 };
+        Assert.Equal(NagTier.Firm, scheduler.Poll(At(23, 5)));
+        Assert.Equal(At(23, 15), scheduler.NextNag);
+        Assert.Null(scheduler.Poll(At(23, 14)));
+        Assert.Equal(NagTier.Firm, scheduler.Poll(At(23, 15)));
+    }
+
+    [Fact]
+    public void ANewTierNagsAtOnce()
+    {
+        var scheduler = Scheduler();
+        Assert.Equal(NagTier.Gentle, scheduler.Poll(At(22, 50)));
+        Assert.Equal(At(23), scheduler.NextNag);
+        Assert.Null(scheduler.Poll(At(22, 59)));
+        Assert.Equal(NagTier.Firm, scheduler.Poll(At(23)));
     }
 
     [Fact]
@@ -78,7 +90,7 @@ public class NaggingTests
         Assert.Null(scheduler.Poll(start.AddMinutes(1)));
 
         var next = scheduler.NextNag.Value;
-        Assert.Equal(start + NagLadder.SlowestInterval, next);
+        Assert.Equal(start + TimeSpan.FromMinutes(30), next);
         Assert.Null(scheduler.Poll(next.AddSeconds(-1)));
         Assert.Equal(NagTier.Gentle, scheduler.Poll(next));
     }
@@ -130,14 +142,6 @@ public class NaggingTests
     public void StartOfNightIsTheLatestStartTime()
     {
         Assert.Equal(Night.AddHours(22), Scheduler().StartOfNight(At(1, 30)));
-    }
-
-    [Fact]
-    public void EachTierStartsAtItsOwnIntensity()
-    {
-        Assert.Equal(NagTier.Firm, NagLadder.TierAt(NagLadder.TierStart(NagTier.Firm)));
-        Assert.Equal(NagTier.Harsh, NagLadder.TierAt(NagLadder.TierStart(NagTier.Harsh)));
-        Assert.Equal(NagTier.Relentless, NagLadder.TierAt(NagLadder.TierStart(NagTier.Relentless)));
     }
 
     [Fact]

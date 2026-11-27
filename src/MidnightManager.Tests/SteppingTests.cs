@@ -48,6 +48,16 @@ public class SteppingTests
     }
 
     [Theory]
+    [InlineData("15", 15)]
+    [InlineData(" 15 min ", 15)]
+    [InlineData("15m", 15)]
+    [InlineData("2.5", 3)]
+    public void ReadsTypedMinutes(string text, int expected)
+    {
+        Assert.Equal(expected, Stepping.ParseMinutes(text));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("abc")]
     [InlineData("NaN")]

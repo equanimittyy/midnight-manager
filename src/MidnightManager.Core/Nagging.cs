@@ -8,13 +8,9 @@ namespace MidnightManager.Core
     /// How hard to nag, as a function of how far the night has gone. Intensity climbs linearly from 0 at
     /// the start time to 1/3 at the ideal bedtime, so the Gentle tier covers the wind-down and the Firm tier
     /// starts at the ideal bedtime. It then climbs to 1 ("full force", the Relentless tier) over the ramp.
-    /// The gap between nags shrinks geometrically, so each step of intensity feels like the same squeeze.
     /// </summary>
     public static class NagLadder
     {
-        public static readonly TimeSpan SlowestInterval = TimeSpan.FromMinutes(30);
-        public static readonly TimeSpan FastestInterval = TimeSpan.FromMinutes(3);
-
         public static double Intensity(TimeSpan sinceStart, TimeSpan untilBedtime, TimeSpan ramp)
         {
             if (sinceStart < untilBedtime) return sinceStart.TotalMinutes / untilBedtime.TotalMinutes / 3;
@@ -28,32 +24,24 @@ namespace MidnightManager.Core
             if (intensity >= 1 / 3.0) return NagTier.Firm;
             return NagTier.Gentle;
         }
-
-        public static double TierStart(NagTier tier)
-        {
-            return (int)tier / 3.0;
-        }
-
-        public static TimeSpan IntervalAt(double intensity)
-        {
-            double ratio = FastestInterval.TotalMinutes / SlowestInterval.TotalMinutes;
-            return TimeSpan.FromMinutes(SlowestInterval.TotalMinutes * Math.Pow(ratio, intensity));
-        }
     }
 
     /// <summary>
-    /// Decides, poll by poll, whether a nag is due now. Each nag fixes the gap to the next one from the
-    /// intensity at the moment it fires, so the "next nag" time the UI shows is exact.
+    /// Decides, poll by poll, whether a nag is due now. The clock picks the tier, and the tier's interval sets the
+    /// gap to the next nag. A new tier nags at once, so its first nag lands on its start time instead of waiting
+    /// out the previous tier's longer gap.
     /// </summary>
     public sealed class NagScheduler
     {
         DateTime? lastNag;
-        TimeSpan gap;
+        NagTier lastTier;
 
         public int StartMinute { get; set; } = 22 * 60;
         public int BedtimeMinute { get; set; } = 23 * 60;
         public int StopMinute { get; set; } = 6 * 60;
         public TimeSpan RampLength { get; set; } = NightLog.NeutralRamp;
+        /// <summary>Minutes between nags in each tier, Gentle first.</summary>
+        public int[] IntervalMinutes { get; set; } = { 30, 15, 6, 3 };
 
         public bool IsActive(DateTime now) => TimeWindow.Contains(StartMinute, StopMinute, now.TimeOfDay);
 
@@ -79,17 +67,29 @@ namespace MidnightManager.Core
                 return null;
             }
 
+            var tier = NagLadder.TierAt(IntensityAt(now));
             // The clock can move back (daylight saving ends during the night), so a nag "in the future" counts as stale.
-            bool due = lastNag == null || now < lastNag.Value || now - lastNag.Value >= gap;
+            bool due = lastNag == null || now < lastNag.Value || tier > lastTier || now - lastNag.Value >= Gap(lastTier);
             if (!due) return null;
 
-            double intensity = IntensityAt(now);
             lastNag = now;
-            gap = NagLadder.IntervalAt(intensity);
-            return NagLadder.TierAt(intensity);
+            lastTier = tier;
+            return tier;
         }
 
+        TimeSpan Gap(NagTier tier) => TimeSpan.FromMinutes(IntervalMinutes[(int)tier]);
+
         /// <summary>When the next nag is due, or null when none was sent tonight.</summary>
-        public DateTime? NextNag => lastNag + gap;
+        public DateTime? NextNag
+        {
+            get
+            {
+                if (lastNag == null) return null;
+                var next = lastNag.Value + Gap(lastTier);
+                if (lastTier == NagTier.Relentless) return next;
+                var nextTier = StartOfNight(lastNag.Value) + TierOffset(lastTier + 1);
+                return nextTier < next ? nextTier : next;
+            }
+        }
     }
 }
