@@ -165,6 +165,19 @@ namespace MidnightManager
         }
     }
 
+    sealed class OpacityButton : LucideButton
+    {
+        // Lucide "contrast".
+        protected override void AddStrokes(GraphicsPath path)
+        {
+            path.AddEllipse(2, 2, 20, 20);
+            path.StartFigure();
+            path.AddArc(6, 6, 12, 12, 90, -180);
+            path.AddLine(12, 6, 12, 18);
+            path.CloseFigure();
+        }
+    }
+
     sealed class Pill : SkinnedControl
     {
         Color tint = Theme.Muted;

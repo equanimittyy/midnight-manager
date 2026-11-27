@@ -68,6 +68,7 @@ namespace MidnightManager
         FlatButton soundPreview;
         PaletteButton bannerColor, tierBannerColor;
         TextButton loudText, tierText;
+        OpacityButton loudOpacity, tierOpacity;
 
         Readout nagReadout;
         SegmentBar nagBar;
@@ -265,7 +266,7 @@ namespace MidnightManager
             page.Controls.Add(alerts);
             Caption(alerts, "ALERTS", 18, 16);
             Note(alerts, "Alert", 18, 62);
-            loudAlert = new Dropdown { Bounds = new Rectangle(100, 56, inner - 82 - 44 - 34, 32) };
+            loudAlert = new Dropdown { Bounds = new Rectangle(100, 56, inner - 82 - 44 - 34 - 34, 32) };
             loudAlert.Items.AddRange(AlertNames);
             loudAlert.Changed += (s, e) =>
             {
@@ -273,6 +274,8 @@ namespace MidnightManager
                 SettingChanged(s, e);
             };
             alerts.Controls.Add(loudAlert);
+            loudOpacity = AddOpacityButton(alerts, new Rectangle(col - 18 - 32 - 8 - 26 - 8 - 26, 59, 26, 26), "Cover opacity.", loudAlert,
+                cover => cover == SoftCoverAlert ? settings.SoftFullScreenOpacity : settings.FullScreenOpacity, SetLoudOpacity);
             loudText = AddTextButton(alerts, new Rectangle(col - 18 - 32 - 8 - 26, 59, 26, 26), "Alert text", loudAlert,
                 () => new[]
                 {
@@ -335,10 +338,12 @@ namespace MidnightManager
             tierInterval.Parse = Stepping.ParseMinutes;
 
             Note(tonight, "Alert", 18, 308);
-            tierAlert = new Dropdown { Bounds = new Rectangle(100, 302, inner - 82 - 44 - 34, 32) };
+            tierAlert = new Dropdown { Bounds = new Rectangle(100, 302, inner - 82 - 44 - 34 - 34, 32) };
             tierAlert.Items.AddRange(AlertNames);
             tierAlert.Changed += TierSettingChanged;
             tonight.Controls.Add(tierAlert);
+            tierOpacity = AddOpacityButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26 - 8 - 26, 305, 26, 26), "Cover opacity for this tier.", tierAlert,
+                cover => TierOpacities(cover)[tierTabs.Selected], SetTierOpacity);
             tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 305, 26, 26), "Nag text for this tier", tierAlert,
                 () => TierTexts(tierTabs.Selected),
                 () => TierDefaults((NagTier)tierTabs.Selected), SetTierText);
@@ -444,6 +449,28 @@ namespace MidnightManager
             parent.Controls.Add(button);
             return button;
         }
+
+        /// <summary>Only one cover can be ticked in <paramref name="alerts"/>, so the button sets the opacity of that one.</summary>
+        OpacityButton AddOpacityButton(Control parent, Rectangle bounds, string tip, Dropdown alerts, Func<int, int> current, Action<int, int> choose)
+        {
+            var button = new OpacityButton { Bounds = bounds };
+            int Cover() => alerts.Checks[SoftCoverAlert] ? SoftCoverAlert : FullCoverAlert;
+            button.Click += (s, e) =>
+            {
+                int cover = Cover();
+                var range = OpacityRange(cover);
+                using (var dialog = new OpacityDialog(AlertNames[cover] + " opacity", current(cover), range.Min, range.Max))
+                    if (dialog.ShowDialog(this) == DialogResult.OK) choose(cover, dialog.Value);
+            };
+            tips.SetToolTip(button, tip + " Right-click to reset it.");
+            AddResetMenu(button, () => current(Cover()) != OpacityRange(Cover()).Default, () => choose(Cover(), OpacityRange(Cover()).Default));
+            parent.Controls.Add(button);
+            return button;
+        }
+
+        static (int Min, int Max, int Default) OpacityRange(int cover) => cover == SoftCoverAlert
+            ? (0, Settings.MaxSoftFullScreenOpacity, Settings.DefaultSoftFullScreenOpacity)
+            : (Settings.MinFullScreenOpacity, 100, Settings.DefaultFullScreenOpacity);
 
         void AddResetMenu(Control target, Func<bool> changed, Action reset, string text = "Reset to default")
         {
@@ -658,6 +685,7 @@ namespace MidnightManager
             sound.Enabled = soundPreview.Enabled = settings.Sound;
             bannerColor.Visible = settings.Banner;
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
+            loudOpacity.Visible = settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = harshness.Enabled = settings.Nag;
             harshnessValue.Text = settings.NagHarshness + " %";
@@ -666,6 +694,7 @@ namespace MidnightManager
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
             tierBannerColor.Visible = settings.NagBanners[tier];
             tierText.Visible = TierAlerts.Any(alert => alert[tier]);
+            tierOpacity.Visible = settings.NagSoftFullScreens[tier] || settings.NagFullScreens[tier];
             tierBannerColor.Color = ColorTranslator.FromHtml(settings.NagBannerColors[tier]);
         }
 
@@ -771,8 +800,9 @@ namespace MidnightManager
             detector.AlertLengthSeconds = AlertLength(settings.Banner || bannerInstead).TotalSeconds;
             if (settings.Notification)
                 tray.ShowBalloonTip(4000, LoudTitle(NotificationAlert, settings.NotificationTitle), LoudBody(NotificationAlert, settings.NotificationBody), ToolTipIcon.Warning);
-            if (settings.SoftFullScreen) ShowSoftCover(LoudTitle(SoftCoverAlert, settings.SoftFullScreenTitle), LoudBody(SoftCoverAlert, settings.SoftFullScreenBody));
-            if (settings.FullScreen && !bannerInstead) ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody));
+            if (settings.SoftFullScreen) ShowLoudSoftCover();
+            if (settings.FullScreen && !bannerInstead)
+                ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody), settings.FullScreenOpacity);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner || bannerInstead) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
@@ -780,6 +810,9 @@ namespace MidnightManager
 
         void FlashLoudBanner() => banner.Flash(LoudTitle(BannerAlert, settings.BannerTitle), LoudBody(BannerAlert, settings.BannerBody),
             ColorTranslator.FromHtml(settings.BannerColor), LoudBannerHold);
+
+        void ShowLoudSoftCover() => ShowSoftCover(LoudTitle(SoftCoverAlert, settings.SoftFullScreenTitle), LoudBody(SoftCoverAlert, settings.SoftFullScreenBody),
+            settings.SoftFullScreenOpacity);
 
         static string LoudTitle(int alert, string custom) => OrBuiltIn(custom, LoudDefaults[alert].Title);
 
@@ -802,6 +835,15 @@ namespace MidnightManager
             SaveSettings();
             Apply();
             FlashLoudBanner();
+        }
+
+        void SetLoudOpacity(int cover, int opacity)
+        {
+            if (cover == SoftCoverAlert) settings.SoftFullScreenOpacity = opacity;
+            else settings.FullScreenOpacity = opacity;
+            SaveSettings();
+            // Only the soft cover previews, because the full cover holds the screen for 8 seconds.
+            if (cover == SoftCoverAlert) ShowLoudSoftCover();
         }
 
         void PreviewSound() => Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
@@ -881,10 +923,10 @@ namespace MidnightManager
             if (settings.NagNotifications[index])
                 tray.ShowBalloonTip(8000, NagTitle(tier, NotificationAlert, settings.NagNotificationTitles), NagBody(tier, NotificationAlert, settings.NagNotificationBodies),
                     tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
-            if (settings.NagSoftFullScreens[index])
-                ShowSoftCover(NagTitle(tier, SoftCoverAlert, settings.NagSoftFullScreenTitles), NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies));
+            if (settings.NagSoftFullScreens[index]) ShowNagSoftCover(tier);
             if (settings.NagFullScreens[index] && !bannerInstead)
-                ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies));
+                ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
+                    settings.NagFullScreenOpacities[index]);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index] || bannerInstead) FlashNagBanner(tier);
 
@@ -893,19 +935,22 @@ namespace MidnightManager
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
-        void ShowCover(string title, string body)
+        void ShowCover(string title, string body, int opacity)
         {
             if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-            overlay.Present(title, body);
+            overlay.Present(title, body, opacity);
         }
 
         bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
 
-        void ShowSoftCover(string title, string body)
+        void ShowSoftCover(string title, string body, int opacity)
         {
             if (softCover == null || softCover.IsDisposed) softCover = new SoftCover();
-            softCover.Present(title, body);
+            softCover.Present(title, body, opacity);
         }
+
+        void ShowNagSoftCover(NagTier tier) => ShowSoftCover(NagTitle(tier, SoftCoverAlert, settings.NagSoftFullScreenTitles),
+            NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies), settings.NagSoftFullScreenOpacities[(int)tier]);
 
         /// <summary>Both covers fill the same screen, so ticking one clears the other.</summary>
         static void OneCover(bool[] checks, bool softBefore)
@@ -927,6 +972,16 @@ namespace MidnightManager
             SaveSettings();
             Apply();
             FlashNagBanner(tier);
+        }
+
+        int[] TierOpacities(int cover) => cover == SoftCoverAlert ? settings.NagSoftFullScreenOpacities : settings.NagFullScreenOpacities;
+
+        void SetTierOpacity(int cover, int opacity)
+        {
+            var tier = (NagTier)tierTabs.Selected;
+            TierOpacities(cover)[(int)tier] = opacity;
+            SaveSettings();
+            if (cover == SoftCoverAlert) ShowNagSoftCover(tier);
         }
 
         (string Title, string Body)[] TierTexts(int tier) => new[]

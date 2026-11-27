@@ -89,6 +89,20 @@ public class SettingsTests
     }
 
     [Fact]
+    public void CoverOpacitiesStayInTheirRanges()
+    {
+        var settings = Settings.Parse(new[]
+        {
+            "SoftFullScreenOpacity=100", "FullScreenOpacity=0",
+            "NagSoftFullScreenOpacities=-5,0,90,95", "NagFullScreenOpacities=10,50,100,150",
+        });
+        Assert.Equal(Settings.MaxSoftFullScreenOpacity, settings.SoftFullScreenOpacity);
+        Assert.Equal(Settings.MinFullScreenOpacity, settings.FullScreenOpacity);
+        Assert.Equal(new[] { 0, 0, 90, 90 }, settings.NagSoftFullScreenOpacities);
+        Assert.Equal(new[] { 50, 50, 100, 100 }, settings.NagFullScreenOpacities);
+    }
+
+    [Fact]
     public void CustomSoundWithoutAFileFallsBackToTheDefaultSound()
     {
         int custom = Settings.CustomSound;

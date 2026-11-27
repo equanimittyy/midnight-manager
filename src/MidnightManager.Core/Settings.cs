@@ -22,6 +22,9 @@ namespace MidnightManager.Core
         static readonly int[] DefaultNagSounds = { NoSound, 0, 4, 5 };
         public const string DefaultBannerColor = "#B0343C";
         static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
+        // Above its cap a soft cover hides what the clicks reach; below its floor a full cover fades its own text yet still blocks the mouse.
+        public const int DefaultSoftFullScreenOpacity = 20, MaxSoftFullScreenOpacity = 90;
+        public const int DefaultFullScreenOpacity = 94, MinFullScreenOpacity = 50;
 
         public string Device = "";
         public int Threshold = 65;
@@ -44,6 +47,8 @@ namespace MidnightManager.Core
         public bool Notification = false;
         public bool SoftFullScreen = false;
         public bool FullScreen = false;
+        public int SoftFullScreenOpacity = DefaultSoftFullScreenOpacity;
+        public int FullScreenOpacity = DefaultFullScreenOpacity;
         public bool Sound = true;
         public int SoundId = DefaultSoundId;
         public string SoundFile = "";
@@ -62,6 +67,8 @@ namespace MidnightManager.Core
         public bool[] NagBanners = { false, true, true, false };
         public bool[] NagSoftFullScreens = { false, false, false, false };
         public bool[] NagFullScreens = { false, false, false, true };
+        public int[] NagSoftFullScreenOpacities = Enumerable.Repeat(DefaultSoftFullScreenOpacity, 4).ToArray();
+        public int[] NagFullScreenOpacities = Enumerable.Repeat(DefaultFullScreenOpacity, 4).ToArray();
         public int[] NagSounds = (int[])DefaultNagSounds.Clone();
         public string[] NagSoundFiles = { "", "", "", "" };
         public int[] NagVolumes = { 30, 35, 55, 75 };
@@ -159,6 +166,8 @@ namespace MidnightManager.Core
             SoundId = Limit(SoundId, 0, CustomSound);
             if (SoundId == CustomSound && SoundFile.Length == 0) SoundId = DefaultSoundId;
             Volume = Limit(Volume, 0, 100);
+            SoftFullScreenOpacity = Limit(SoftFullScreenOpacity, 0, MaxSoftFullScreenOpacity);
+            FullScreenOpacity = Limit(FullScreenOpacity, MinFullScreenOpacity, 100);
             NagFrom = Limit(NagFrom, 0, TimeWindow.MinutesPerDay - 1);
             NagTo = Limit(NagTo, 0, TimeWindow.MinutesPerDay - 1);
             NagBedtime = Limit(NagBedtime, 0, TimeWindow.MinutesPerDay - 1);
@@ -169,6 +178,8 @@ namespace MidnightManager.Core
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);
                 if (NagSounds[tier] == CustomSound && NagSoundFiles[tier].Length == 0) NagSounds[tier] = DefaultNagSounds[tier];
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
+                NagSoftFullScreenOpacities[tier] = Limit(NagSoftFullScreenOpacities[tier], 0, MaxSoftFullScreenOpacity);
+                NagFullScreenOpacities[tier] = Limit(NagFullScreenOpacities[tier], MinFullScreenOpacity, 100);
                 NagIntervals[tier] = Limit(NagIntervals[tier], 1, TimeWindow.MinutesPerDay);
                 if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }

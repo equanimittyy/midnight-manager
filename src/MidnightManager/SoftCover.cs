@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace MidnightManager
 {
     /// <summary>
-    /// A light tint over the whole screen with the text near the top. Unlike NagOverlay it never takes focus and
+    /// A tint over the whole screen with the text near the top. Unlike NagOverlay it never takes focus and
     /// lets every click through, so the user cannot close it and it fades out by itself. It is a per-pixel alpha
     /// layered window, because Form.Opacity would fade the text along with the tint.
     /// </summary>
@@ -17,7 +17,6 @@ namespace MidnightManager
     {
         const int ExTopMost = 0x8, ExTransparent = 0x20, ExToolWindow = 0x80, ExLayered = 0x80000, ExNoActivate = 0x08000000;
         const int UlwAlpha = 2;
-        const byte TintAlpha = 51;
         static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), Hold = TimeSpan.FromSeconds(8), FadeOut = TimeSpan.FromMilliseconds(600);
 
         readonly Timer fade = new Timer { Interval = 25 };
@@ -45,11 +44,11 @@ namespace MidnightManager
             }
         }
 
-        public void Present(string title, string body)
+        public void Present(string title, string body, int opacity)
         {
             var screen = Screen.FromPoint(Cursor.Position);
             Bounds = screen.Bounds;
-            using (var frame = Render(screen, title, body))
+            using (var frame = Render(screen, title, body, opacity))
                 SetFrame(frame);
             shownAt = DateTime.Now;
             if (!Visible) Show();
@@ -72,13 +71,13 @@ namespace MidnightManager
             Hide();
         }
 
-        static Bitmap Render(Screen screen, string title, string body)
+        static Bitmap Render(Screen screen, string title, string body, int opacity)
         {
             var bounds = screen.Bounds;
             var frame = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(frame))
             {
-                g.Clear(Color.FromArgb(TintAlpha, Theme.Background));
+                g.Clear(Color.FromArgb(opacity * 255 / 100, Theme.Background));
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
 
@@ -92,7 +91,7 @@ namespace MidnightManager
         }
 
         /// <summary>
-        /// Draws centred text with a dark outline, because a 20 % tint does not darken a bright window enough for plain
+        /// Draws centred text with a dark outline, because a light tint does not darken a bright window enough for plain
         /// white text. Returns the bottom of the text.
         /// </summary>
         static float Outlined(Graphics g, string text, string family, float points, Color color, RectangleF area)

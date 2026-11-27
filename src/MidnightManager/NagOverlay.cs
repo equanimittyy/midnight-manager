@@ -5,8 +5,8 @@ using System.Windows.Forms;
 namespace MidnightManager
 {
     /// <summary>
-    /// The top rung of the nag ladder: a dark cover over the whole screen, above every window, that cannot
-    /// be dismissed for a few seconds. One click always ends it after that, so it never locks the user out.
+    /// A dark cover over the whole screen, above every window, that cannot be dismissed for a few seconds.
+    /// One click always ends it after that, so it never locks the user out.
     /// </summary>
     sealed class NagOverlay : Form
     {
@@ -25,7 +25,6 @@ namespace MidnightManager
             ShowInTaskbar = false;
             TopMost = true;
             BackColor = Theme.Background;
-            Opacity = 0.94;
             Controls.Add(title);
             Controls.Add(message);
             Controls.Add(dismiss);
@@ -33,8 +32,9 @@ namespace MidnightManager
             countdown.Tick += (s, e) => Count();
         }
 
-        public void Present(string headline, string body)
+        public void Present(string headline, string body, int opacity)
         {
+            Opacity = opacity / 100.0;
             Bounds = Screen.FromPoint(Cursor.Position).Bounds;
             title.Text = headline;
             message.Text = body;
