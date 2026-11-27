@@ -26,7 +26,7 @@ namespace MidnightManager
         static readonly string[] AlertNames = { "Notification", "Banner", "Full screen" };
         const string ChooseFile = "Choose file…";
 
-        readonly Settings settings = LoadSettings();
+        Settings settings = LoadSettings();
         readonly MicMeter mic = new MicMeter();
         readonly LoudnessDetector detector = new LoudnessDetector();
         readonly NagScheduler nagger = new NagScheduler();
@@ -146,6 +146,9 @@ namespace MidnightManager
 
             var tabs = new TabStrip("Quiet hours", "Bedtime") { Bounds = new Rectangle(M, 76, 260, 36), Font = Theme.Bold(9.5f) };
             Controls.Add(tabs);
+            var reset = new FlatButton { Text = "Reset all to default", Bounds = new Rectangle(Right + Col - 170, 76, 170, 36) };
+            reset.Click += (s, e) => ResetAll();
+            Controls.Add(reset);
 
             quietPage = new Panel { Bounds = new Rectangle(0, Top, Right + Col + M, PageHeight) };
             bedtimePage = new Panel { Bounds = quietPage.Bounds, Visible = false };
@@ -533,6 +536,18 @@ namespace MidnightManager
             SaveSettings();
             Apply();
             Tick();
+        }
+
+        void ResetAll()
+        {
+            if (MessageBox.Show(this, "Reset all settings on both tabs to their defaults? This cannot be undone.", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            bool micChanged = settings.Device.Length > 0;
+            settings = new Settings();
+            SaveSettings();
+            PushToUi();
+            if (micChanged) RestartMic();
+            else Tick();
         }
 
         void Apply()

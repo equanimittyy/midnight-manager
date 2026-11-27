@@ -78,6 +78,8 @@ If the file is gone or Windows can no longer play it, the app plays the built-in
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
+The "Reset all to default" button, at the right end of the tab row, asks the user to confirm and then replaces every value in this file with its default. It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
+
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 
 `SoundId` and `NagSounds` use the index `Settings.CustomSound` (6) for the user's own file, and `SoundFile` and `NagSoundFiles` hold its path. A custom index with no path gets the default sound.
