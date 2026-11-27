@@ -45,7 +45,7 @@ Bedtime nagging is off by default. The user turns it on with the "Nag me to go t
 
 The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime tab, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
 
-The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
+The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier. A click on a banner hides it at once. The banner never takes focus, so the click does not take focus from the app below it.
 
 With the default schedule, no history (a 2-hour ramp), and the default tier settings, the tiers are as follows:
 

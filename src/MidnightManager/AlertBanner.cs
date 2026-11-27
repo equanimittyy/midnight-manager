@@ -6,12 +6,12 @@ using System.Windows.Forms;
 namespace MidnightManager
 {
     /// <summary>
-    /// A strip at the top of the screen, above every window. It never takes focus and lets clicks through,
-    /// so it cannot interrupt typing or a game, and it fades out by itself.
+    /// A strip at the top of the screen, above every window. It never takes focus, even when clicked, so it cannot
+    /// interrupt typing or drop a full-screen game to the desktop. It fades out by itself, or a click hides it at once.
     /// </summary>
     sealed class AlertBanner : Form
     {
-        const int ExTopMost = 0x8, ExTransparent = 0x20, ExToolWindow = 0x80, ExNoActivate = 0x08000000;
+        const int ExTopMost = 0x8, ExToolWindow = 0x80, ExNoActivate = 0x08000000;
         const double FullOpacity = 0.96;
         static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), FadeOut = TimeSpan.FromMilliseconds(600);
 
@@ -33,6 +33,11 @@ namespace MidnightManager
             Opacity = 0;
             Size = new Size((int)(560 * Theme.Scale), (int)(104 * Theme.Scale));
             fade.Tick += (s, e) => Animate();
+            Click += (s, e) =>
+            {
+                fade.Stop();
+                Hide();
+            };
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -42,7 +47,7 @@ namespace MidnightManager
             get
             {
                 var parameters = base.CreateParams;
-                parameters.ExStyle |= ExTopMost | ExTransparent | ExToolWindow | ExNoActivate;
+                parameters.ExStyle |= ExTopMost | ExToolWindow | ExNoActivate;
                 return parameters;
             }
         }
