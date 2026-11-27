@@ -31,7 +31,8 @@ namespace MidnightManager.Core
         public static string Format(int minute)
         {
             minute = ((minute % MinutesPerDay) + MinutesPerDay) % MinutesPerDay;
-            return (minute / 60).ToString("00") + ":" + (minute % 60).ToString("00");
+            int hour = minute / 60 % 12;
+            return (hour == 0 ? 12 : hour) + ":" + (minute % 60).ToString("00") + (minute < 12 * 60 ? " AM" : " PM");
         }
     }
 }

@@ -860,7 +860,7 @@ namespace MidnightManager
         }
 
         static string OrBuiltIn(string custom, string builtIn) =>
-            (custom.Length > 0 ? custom : builtIn).Replace("{time}", DateTime.Now.ToString("HH:mm"));
+            (custom.Length > 0 ? custom : builtIn).Replace("{time}", TimeWindow.Format((int)DateTime.Now.TimeOfDay.TotalMinutes));
 
         void ShowTierSettings()
         {

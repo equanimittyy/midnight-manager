@@ -43,10 +43,12 @@ public class TimeWindowTests
     }
 
     [Theory]
-    [InlineData(0, "00:00")]
-    [InlineData(23 * 60 + 5, "23:05")]
-    [InlineData(TimeWindow.MinutesPerDay + 30, "00:30")]
-    public void FormatsAsTwentyFourHourClock(int minute, string expected)
+    [InlineData(0, "12:00 AM")]
+    [InlineData(9 * 60 + 30, "9:30 AM")]
+    [InlineData(12 * 60, "12:00 PM")]
+    [InlineData(23 * 60 + 5, "11:05 PM")]
+    [InlineData(TimeWindow.MinutesPerDay + 30, "12:30 AM")]
+    public void FormatsAsTwelveHourClock(int minute, string expected)
     {
         Assert.Equal(expected, TimeWindow.Format(minute));
     }
