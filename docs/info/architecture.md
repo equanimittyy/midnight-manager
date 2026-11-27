@@ -8,7 +8,7 @@ All code is in `src/`.
 
 | Path | Role |
 |---|---|
-| `src/MidnightManager.Core/` | The pure logic: time windows, loudness, alert timing, nag escalation, settings. It targets `netstandard2.0`, so the app and the tests can both use it. It has no Windows dependencies. |
+| `src/MidnightManager.Core/` | The pure logic: time windows, loudness, alert timing, nag escalation, the bedtime history, settings. It targets `netstandard2.0`, so the app and the tests can both use it. It has no Windows dependencies. |
 | `src/MidnightManager/` | The WinForms app (`net48`): the window, the tray icon, the microphone, sounds, the banner, and the full-screen covers. |
 | `src/MidnightManager.Tests/` | xUnit tests for the Core library. They target `net10.0`, so they run in the Linux dev container. |
 | `src/installer/MidnightManager.iss` | The Inno Setup script. |
@@ -114,7 +114,7 @@ The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name
 
 The "Reset all to default" button, at the right end of the tab row, asks the user to confirm and then replaces every value in this file with its default. It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
 
-The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42`: the date on which the night's window starts, then the observed bedtime to the minute. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than its 14-night memory. A line that does not parse is skipped. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting.
+The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42`: the date on which the night's window starts, then the observed bedtime to the minute. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than its 14-night memory. A line that does not parse is skipped. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 
