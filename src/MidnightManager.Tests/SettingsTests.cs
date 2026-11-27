@@ -33,9 +33,9 @@ public class SettingsTests
     [Fact]
     public void OutOfRangeValuesAreClamped()
     {
-        var settings = Settings.Parse(new[] { "Threshold=500", "AlertPauseSeconds=1", "NagFrom=9999", "SoundId=-3", "NagRampMinutes=0" });
+        var settings = Settings.Parse(new[] { "Threshold=500", "AlertPauseSeconds=-5", "NagFrom=9999", "SoundId=-3", "NagRampMinutes=0" });
         Assert.Equal(100, settings.Threshold);
-        Assert.Equal(5, settings.AlertPauseSeconds);
+        Assert.Equal(0, settings.AlertPauseSeconds);
         Assert.Equal(TimeWindow.MinutesPerDay - 1, settings.NagFrom);
         Assert.Equal(0, settings.SoundId);
         Assert.Equal(30, settings.NagRampMinutes);
@@ -79,7 +79,8 @@ public class SettingsTests
     [InlineData("AlertAfterSeconds=2.5", 2.5)]
     [InlineData("AlertAfterSeconds=2.56", 2.6)]
     [InlineData("AlertAfterSeconds=3", 3.0)]
-    [InlineData("AlertAfterSeconds=0.2", 1.0)]
+    [InlineData("AlertAfterSeconds=0", 0.0)]
+    [InlineData("AlertAfterSeconds=-1", 0.0)]
     [InlineData("AlertAfterSeconds=NaN", 3.0)]
     [InlineData("AlertAfterSeconds=2,5", 3.0)]
     public void AlertTimingKeepsTenthsOfASecond(string line, double expected)
@@ -102,6 +103,30 @@ public class SettingsTests
     public void BannerColorMustBeHex(string text, string expected)
     {
         Assert.Equal(expected, Settings.Parse(new[] { "BannerColor=" + text }).BannerColor);
+    }
+
+    [Fact]
+    public void BadTierColorFallsBackForThatTierOnly()
+    {
+        var settings = Settings.Parse(new[] { "NagColors=#000000,blue,#111111,#222222" });
+        Assert.Equal(new[] { "#000000", Settings.DefaultNagColor(NagTier.Firm), "#111111", "#222222" }, settings.NagColors);
+    }
+
+    [Fact]
+    public void TierTextWithCommasAndBackslashesRoundTrips()
+    {
+        var original = new Settings();
+        original.NagTitles[1] = "Bed, now";
+        original.NagBodies[3] = @"It's {time}, C:\late\, go";
+        var copy = Settings.Parse(original.ToLines());
+        Assert.Equal(original.NagTitles, copy.NagTitles);
+        Assert.Equal(original.NagBodies, copy.NagBodies);
+    }
+
+    [Fact]
+    public void EscapedCommaStaysInsideItsItem()
+    {
+        Assert.Equal(new[] { "a,b", "c", "", "d" }, Settings.Parse(new[] { @"NagTitles=a\,b,c,,d" }).NagTitles);
     }
 
     [Fact]

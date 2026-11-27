@@ -23,8 +23,10 @@ The microphone path has four steps:
 
 1. `MicMeter` captures 16 kHz mono audio through the `waveIn` API in 100 ms buffers. It runs on its own thread. It turns each buffer into one level and then reuses the buffer, so no audio is kept.
 2. `Loudness.Level` removes the DC offset and maps the RMS level from −60 dBFS to 0 dBFS onto a 0 to 100 scale.
-3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires when the bucket is full and the pause since the last alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
-4. `MainForm.Alert` shows the banner, plays the sound, or shows a Windows notification, as the user selected. The user can also pick the banner colour. The default is a soft red, `#B0343C`.
+3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires on a loud reading when the bucket is full and the pause after the previous alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
+
+The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, and 5 seconds for a Windows notification. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds.
+4. `MainForm.Alert` shows the banner, plays the sound, or shows a Windows notification, as the user selected. The user can also pick the banner colour (a soft red, `#B0343C`, by default) and the banner title and message.
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -38,7 +40,9 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A tier whose alert is a banner or the full-screen cover also has a colour, which fills the banner or the cover. Each tier can also have its own title and message, which replace the built-in random messages in whatever the tier shows.
+
+In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
 With the default schedule (bedtime 23:00, full force after 3 hours) and the default tier settings, the tiers are as follows:
 
@@ -61,9 +65,19 @@ These rules protect the user and the people near them:
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
-The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagAlerts=Notification,Banner,Banner,FullScreen`. A list with the wrong number of values, or with one value that does not parse, keeps its default.
+The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagAlerts=Notification,Banner,Banner,FullScreen`. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 
 The selected microphone is stored by its name. If that microphone is not connected, the app uses the Windows default microphone but keeps the saved name. When the microphone is connected again, the app uses it again.
+
+## Third-party material
+
+| Material | License | Where |
+|---|---|---|
+| Lucide icon `palette`, the colour buttons | ISC | `PaletteButton` in `src/MidnightManager/Controls.cs` |
+| Lucide icon `type`, the text buttons | ISC, and MIT because it comes from Feather | `TextButton` in `src/MidnightManager/Controls.cs` |
+| Cinzel Bold "M", in the app mark | SIL Open Font License | `MoonGlyph.cs` and `src/tools/make_icon.py` |
+
+The ISC and MIT licenses require their notices in every copy. `src/MidnightManager/third_party_notices.txt` holds it. The build copies that file next to the `.exe`, and the installer installs it. Add the notice for any new third-party material to that file.
 
 ## Process and startup
 

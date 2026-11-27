@@ -13,6 +13,19 @@ namespace MidnightManager.Core
             return below == value ? value - step : below;
         }
 
+        public static int ToStop(int value, int[] stops, int direction)
+        {
+            if (direction > 0)
+            {
+                foreach (int stop in stops)
+                    if (stop > value) return stop;
+                return stops[stops.Length - 1];
+            }
+            for (int i = stops.Length - 1; i >= 0; i--)
+                if (stops[i] < value) return stops[i];
+            return stops[0];
+        }
+
         public static int? ParseTenths(string text)
         {
             text = text.Trim().ToLowerInvariant();

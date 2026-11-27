@@ -18,6 +18,8 @@ namespace MidnightManager.Core
         public int Threshold { get; set; } = 65;
         public double AlertAfterSeconds { get; set; } = 3;
         public double PauseSeconds { get; set; } = 30;
+        /// <summary>How long one alert lasts on screen and in the speakers. The pause starts when it ends, so alerts never overlap.</summary>
+        public double AlertLengthSeconds { get; set; }
 
         /// <summary>How full the bucket is, from 0 to 1.</summary>
         public double Progress => AlertAfterSeconds > 0 ? loudSeconds / AlertAfterSeconds : 0;
@@ -28,11 +30,13 @@ namespace MidnightManager.Core
         public bool Update(double level, double seconds)
         {
             secondsSinceAlert += seconds;
-            loudSeconds = level >= Threshold
+            bool loud = level >= Threshold;
+            loudSeconds = loud
                 ? Math.Min(AlertAfterSeconds, loudSeconds + seconds)
                 : Math.Max(0, loudSeconds - seconds * DrainRate);
 
-            if (loudSeconds + Epsilon < AlertAfterSeconds || secondsSinceAlert + Epsilon < PauseSeconds)
+            // With a zero hold time the bucket is always "full", so only a loud reading may fire.
+            if (!loud || loudSeconds + Epsilon < AlertAfterSeconds || secondsSinceAlert + Epsilon < AlertLengthSeconds + PauseSeconds)
                 return false;
 
             loudSeconds = 0;

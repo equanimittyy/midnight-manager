@@ -16,6 +16,23 @@ public class SteppingTests
         Assert.Equal(expected, Stepping.Snap(value, step, direction));
     }
 
+    static readonly int[] Stops = { 0, 10, 20, 30, 50, 100 };
+
+    [Theory]
+    [InlineData(0, 1, 10)]
+    [InlineData(10, 1, 20)]
+    [InlineData(30, 1, 50)]
+    [InlineData(25, 1, 30)]
+    [InlineData(25, -1, 20)]
+    [InlineData(50, -1, 30)]
+    [InlineData(70, -1, 50)]
+    [InlineData(100, 1, 100)]
+    [InlineData(0, -1, 0)]
+    public void MovesBetweenStops(int value, int direction, int expected)
+    {
+        Assert.Equal(expected, Stepping.ToStop(value, Stops, direction));
+    }
+
     [Theory]
     [InlineData("2.5", 25)]
     [InlineData("2,5", 25)]

@@ -22,6 +22,8 @@ namespace MidnightManager
         DateTime shownAt;
         TimeSpan hold;
 
+        public static TimeSpan Length(TimeSpan hold) => FadeIn + hold + FadeOut;
+
         public AlertBanner()
         {
             FormBorderStyle = FormBorderStyle.None;

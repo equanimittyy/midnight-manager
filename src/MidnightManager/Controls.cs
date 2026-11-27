@@ -84,13 +84,49 @@ namespace MidnightManager
         }
     }
 
-    sealed class PaletteButton : SkinnedControl
+    /// <summary>
+    /// A button drawn from a Lucide icon (see third_party_notices.txt). Lucide draws on a 24-unit grid with
+    /// 2-unit round strokes; subclasses add their shapes in those units.
+    /// </summary>
+    abstract class LucideButton : SkinnedControl
     {
-        static readonly PointF[] Dots = { new PointF(0.28f, 0.38f), new PointF(0.48f, 0.24f), new PointF(0.70f, 0.32f), new PointF(0.32f, 0.68f) };
-        static readonly PointF Hole = new PointF(0.63f, 0.66f), Notch = new PointF(0.97f, 0.80f);
-        Color color;
+        protected LucideButton() { Cursor = Cursors.Hand; }
 
-        public PaletteButton() { Cursor = Cursors.Hand; }
+        protected Color Ink => !Enabled ? Theme.Dim : Hot ? Color.White : Theme.Accent;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Begin(e);
+            float size = Math.Min(Width, Height);
+            g.TranslateTransform((Width - size) / 2, (Height - size) / 2);
+            g.ScaleTransform(size / 24f, size / 24f);
+            using (var path = new GraphicsPath())
+            using (var pen = new Pen(Ink, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                AddStrokes(path);
+                g.DrawPath(pen, path);
+            }
+            PaintFills(g);
+        }
+
+        protected abstract void AddStrokes(GraphicsPath path);
+
+        protected virtual void PaintFills(Graphics g) { }
+    }
+
+    sealed class PaletteButton : LucideButton
+    {
+        // Lucide "palette". Its SVG arcs are all axis-aligned, so each is stored as a GDI+ arc: bounding box, start angle, sweep.
+        static readonly float[][] Outline =
+        {
+            new[] { 2f, 2f, 20f, 20f, 90f, 180f },
+            new[] { 2f, 2f, 20f, 18f, -90f, 90f },
+            new[] { 12f, 6f, 10f, 10f, 0f, 90f },
+            new[] { 13f, 16f, 3.5f, 3.5f, -90f, -126.87f },
+            new[] { 10.5f, 18.5f, 3.5f, 3.5f, -36.87f, 126.87f },
+        };
+        static readonly PointF[] Dots = { new PointF(13.5f, 6.5f), new PointF(17.5f, 10.5f), new PointF(6.5f, 12.5f), new PointF(8.5f, 7.5f) };
+        Color color;
 
         public Color Color
         {
@@ -98,24 +134,35 @@ namespace MidnightManager
             set { color = value; Invalidate(); }
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void AddStrokes(GraphicsPath path)
         {
-            var g = Begin(e);
-            float w = Width - 2f, h = Height - 2f;
-            using (var body = new SolidBrush(!Enabled ? Theme.Dim : Hot ? Color.White : Theme.Accent))
-                g.FillEllipse(body, 1, 1, w, h);
-            using (var cut = new SolidBrush(Parent?.BackColor ?? Theme.Background))
-            {
-                FillCircle(g, cut, Hole, h * 0.12f, w, h);
-                FillCircle(g, cut, Notch, h * 0.2f, w, h);
-            }
-            using (var paint = new SolidBrush(Enabled ? color : Theme.Field))
-                foreach (var dot in Dots)
-                    FillCircle(g, paint, dot, h * 0.11f, w, h);
+            foreach (var arc in Outline) path.AddArc(arc[0], arc[1], arc[2], arc[3], arc[4], arc[5]);
+            path.CloseFigure();
         }
 
-        static void FillCircle(Graphics g, Brush brush, PointF at, float radius, float w, float h) =>
-            g.FillEllipse(brush, 1 + at.X * w - radius, 1 + at.Y * h - radius, 2 * radius, 2 * radius);
+        protected override void PaintFills(Graphics g)
+        {
+            using (var paint = new SolidBrush(Enabled ? color : Theme.Dim))
+                foreach (var dot in Dots)
+                    g.FillEllipse(paint, dot.X - 1.5f, dot.Y - 1.5f, 3f, 3f);
+        }
+    }
+
+    sealed class TextButton : LucideButton
+    {
+        // Lucide "type".
+        protected override void AddStrokes(GraphicsPath path)
+        {
+            path.AddLine(12, 4, 12, 20);
+            path.StartFigure();
+            path.AddLine(4, 7, 4, 5);
+            path.AddArc(4, 4, 2, 2, 180, 90);
+            path.AddLine(5, 4, 19, 4);
+            path.AddArc(18, 4, 2, 2, 270, 90);
+            path.AddLine(20, 5, 20, 7);
+            path.StartFigure();
+            path.AddLine(9, 20, 15, 20);
+        }
     }
 
     sealed class Pill : SkinnedControl
@@ -310,6 +357,8 @@ namespace MidnightManager
         public Func<int, string> Format = v => v.ToString();
         /// <summary>When set, double-clicking the value opens a text box for typing it.</summary>
         public Func<string, int?> Parse;
+        /// <summary>When set, − and + move between these ascending values instead of snapping to multiples of Step.</summary>
+        public int[] Stops;
         public event EventHandler Changed;
         TextBox editor;
 
@@ -319,7 +368,7 @@ namespace MidnightManager
             repeat.Tick += (s, e) =>
             {
                 repeat.Interval = 80;
-                Value = Stepping.Snap(current, Step, direction);
+                Value = Next(direction);
             };
         }
 
@@ -346,7 +395,7 @@ namespace MidnightManager
             if (e.Button != MouseButtons.Left || !Enabled) return;
             direction = Minus.Contains(e.Location) ? -1 : Plus.Contains(e.Location) ? 1 : 0;
             if (direction == 0) return;
-            Value = Stepping.Snap(current, Step, direction);
+            Value = Next(direction);
             repeat.Interval = 400;
             repeat.Start();
         }
@@ -358,8 +407,10 @@ namespace MidnightManager
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (Enabled && e.Delta != 0) Value = Stepping.Snap(current, Step, Math.Sign(e.Delta));
+            if (Enabled && e.Delta != 0) Value = Next(Math.Sign(e.Delta));
         }
+
+        int Next(int direction) => Stops != null ? Stepping.ToStop(current, Stops, direction) : Stepping.Snap(current, Step, direction);
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {

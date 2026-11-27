@@ -10,6 +10,9 @@
     <Reference Include="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="third_party_notices.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MidnightManager.Core\MidnightManager.Core.csproj" />
   </ItemGroup>
 </Project>

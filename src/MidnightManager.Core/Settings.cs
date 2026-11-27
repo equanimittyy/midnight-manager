@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 
 namespace MidnightManager.Core
 {
@@ -16,6 +17,7 @@ namespace MidnightManager.Core
         public const int SoundCount = 6;
         public const int NoSound = -1;
         public const string DefaultBannerColor = "#B0343C";
+        static readonly string[] DefaultNagColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
 
         public string Device = "";
         public int Threshold = 65;
@@ -26,6 +28,9 @@ namespace MidnightManager.Core
         public int QuietTo = 7 * 60;
         public bool Banner = true;
         public string BannerColor = DefaultBannerColor;
+        // Empty text means the built-in text.
+        public string BannerTitle = "";
+        public string BannerBody = "";
         public bool Notification = false;
         public bool Sound = true;
         public int SoundId = 0;
@@ -39,6 +44,9 @@ namespace MidnightManager.Core
         public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
         public int[] NagSounds = { NoSound, 0, 3, 4 };
         public int[] NagVolumes = { 30, 35, 55, 75 };
+        public string[] NagColors = (string[])DefaultNagColors.Clone();
+        public string[] NagTitles = { "", "", "", "" };
+        public string[] NagBodies = { "", "", "", "" };
 
         static FieldInfo[] Fields => typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance);
 
@@ -63,10 +71,10 @@ namespace MidnightManager.Core
             value = null;
             if (type.IsArray)
             {
-                var parts = text.Split(',');
-                if (parts.Length != ((Array)current).Length) return false;
-                var array = Array.CreateInstance(type.GetElementType(), parts.Length);
-                for (int index = 0; index < parts.Length; index++)
+                var parts = SplitList(text);
+                if (parts.Count != ((Array)current).Length) return false;
+                var array = Array.CreateInstance(type.GetElementType(), parts.Count);
+                for (int index = 0; index < parts.Count; index++)
                 {
                     if (!TryRead(type.GetElementType(), parts[index].Trim(), null, out object item)) return false;
                     array.SetValue(item, index);
@@ -86,16 +94,35 @@ namespace MidnightManager.Core
             return Fields.Select(f => f.Name + "=" + Write(f.GetValue(this)));
         }
 
+        // List items are comma-separated, so a comma or backslash inside text is escaped with a backslash.
         static string Write(object value) => value is Array array
-            ? string.Join(",", array.Cast<object>().Select(Write))
+            ? string.Join(",", array.Cast<object>().Select(item => Write(item).Replace("\\", "\\\\").Replace(",", "\\,")))
             : Convert.ToString(value, CultureInfo.InvariantCulture);
+
+        static List<string> SplitList(string text)
+        {
+            var parts = new List<string>();
+            var part = new StringBuilder();
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\\' && i + 1 < text.Length) part.Append(text[++i]);
+                else if (text[i] == ',')
+                {
+                    parts.Add(part.ToString());
+                    part.Clear();
+                }
+                else part.Append(text[i]);
+            }
+            parts.Add(part.ToString());
+            return parts;
+        }
 
         void Clamp()
         {
             Threshold = Limit(Threshold, 0, 100);
             if (!IsHexColor(BannerColor)) BannerColor = DefaultBannerColor;
-            AlertAfterSeconds = Limit(Math.Round(AlertAfterSeconds, 1), 1, 30);
-            AlertPauseSeconds = Limit(Math.Round(AlertPauseSeconds, 1), 5, 600);
+            AlertAfterSeconds = Limit(Math.Round(AlertAfterSeconds, 1), 0, 30);
+            AlertPauseSeconds = Limit(Math.Round(AlertPauseSeconds, 1), 0, 600);
             QuietFrom = Limit(QuietFrom, 0, TimeWindow.MinutesPerDay - 1);
             QuietTo = Limit(QuietTo, 0, TimeWindow.MinutesPerDay - 1);
             SoundId = Limit(SoundId, 0, SoundCount - 1);
@@ -107,8 +134,11 @@ namespace MidnightManager.Core
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, SoundCount - 1);
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
+                if (!IsHexColor(NagColors[tier])) NagColors[tier] = DefaultNagColors[tier];
             }
         }
+
+        public static string DefaultNagColor(NagTier tier) => DefaultNagColors[(int)tier];
 
         static int Limit(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
         static double Limit(double value, double min, double max) => Math.Max(min, Math.Min(max, value));

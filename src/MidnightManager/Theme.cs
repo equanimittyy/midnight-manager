@@ -60,17 +60,6 @@ namespace MidnightManager
             }
         }
 
-        public static Color TierBannerColor(NagTier tier)
-        {
-            switch (tier)
-            {
-                case NagTier.Gentle: return Color.FromArgb(3, 105, 161);
-                case NagTier.Firm: return Color.FromArgb(109, 40, 217);
-                case NagTier.Harsh: return Color.FromArgb(194, 65, 12);
-                default: return Color.FromArgb(185, 28, 28);
-            }
-        }
-
         public static GraphicsPath Rounded(RectangleF area, float radius)
         {
             var path = new GraphicsPath();

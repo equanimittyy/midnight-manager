@@ -22,6 +22,8 @@ namespace MidnightManager
             Player.Play();
         }
 
+        public static TimeSpan Length(int id) => TimeSpan.FromSeconds((double)Render(id).Length / Rate);
+
         static float[] Render(int id)
         {
             float[] mix;

@@ -38,6 +38,7 @@ Name: autostart; Description: "Start {#AppName} when Windows starts"; Check: not
 Source: "{#BuildDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\{#AppExe}.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\MidnightManager.Core.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\third_party_notices.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

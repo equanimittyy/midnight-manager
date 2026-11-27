@@ -60,6 +60,38 @@ public class LoudnessDetectorTests
     }
 
     [Fact]
+    public void ZeroHoldAlertsOnTheFirstLoudReadingButNeverInSilence()
+    {
+        var detector = new LoudnessDetector { Threshold = 60, AlertAfterSeconds = 0, PauseSeconds = 20 };
+        Assert.Equal(0, Feed(detector, 10, 30));
+        Assert.True(detector.Update(70, Tick));
+    }
+
+    [Fact]
+    public void ZeroHoldAndZeroPauseAlertOnEveryLoudReading()
+    {
+        var detector = new LoudnessDetector { Threshold = 60, AlertAfterSeconds = 0, PauseSeconds = 0 };
+        Assert.Equal(10, Feed(detector, 70, 1));
+        Assert.Equal(0, Feed(detector, 10, 1));
+    }
+
+    [Fact]
+    public void NextAlertWaitsForThePreviousOneToFinish()
+    {
+        var detector = new LoudnessDetector { Threshold = 60, AlertAfterSeconds = 0, PauseSeconds = 0, AlertLengthSeconds = 4 };
+        Assert.Equal(3, Feed(detector, 70, 10));
+    }
+
+    [Fact]
+    public void PauseCountsFromTheEndOfTheAlert()
+    {
+        var detector = new LoudnessDetector { Threshold = 60, AlertAfterSeconds = 0, PauseSeconds = 2, AlertLengthSeconds = 4 };
+        Assert.Equal(1, Feed(detector, 70, 0.1));
+        Assert.Equal(0, Feed(detector, 70, 5.9));
+        Assert.Equal(1, Feed(detector, 70, 0.1));
+    }
+
+    [Fact]
     public void ResetEmptiesTheBucket()
     {
         var detector = Detector();
