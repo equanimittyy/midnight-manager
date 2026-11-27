@@ -7,20 +7,28 @@ namespace MidnightManager.Core
 {
     /// <summary>
     /// The observed bedtime of each night (its last keyboard or mouse input), keyed by the date on which the
-    /// night's nag window starts, and the nag ramp that the recent nights call for. Only these times are
-    /// stored, and they never leave the PC.
+    /// night's nag window starts, and the nag ramp that the recent nights call for. Each night keeps the schedule
+    /// that was in effect then, so a later change to the schedule does not rewrite how late past nights were.
+    /// Only these times are stored, and they never leave the PC.
     /// </summary>
     public sealed class NightLog
     {
         public const int MemoryNights = 14;
+        public const int KeptNights = 90;
         /// <summary>An idle gap this long that starts inside the window is sleep, so later input is an early start to the day.</summary>
         public static readonly TimeSpan SleepGap = TimeSpan.FromHours(3);
         public static readonly TimeSpan NeutralRamp = TimeSpan.FromHours(2);
         public static readonly TimeSpan ShortestRamp = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan LongestRamp = TimeSpan.FromHours(4);
-        const string NightFormat = "yyyy-MM-dd", BedtimeFormat = "yyyy-MM-dd HH:mm";
+        const string NightFormat = "yyyy-MM-dd", BedtimeFormat = "yyyy-MM-dd HH:mm", ClockFormat = @"hh\:mm";
 
-        readonly SortedDictionary<DateTime, DateTime> bedtimes = new SortedDictionary<DateTime, DateTime>();
+        struct Night
+        {
+            public DateTime Bedtime;
+            public int StartMinute, BedtimeMinute, StopMinute;
+        }
+
+        readonly SortedDictionary<DateTime, Night> nights = new SortedDictionary<DateTime, Night>();
 
         /// <summary>A line that does not parse is skipped, so a damaged file loses only that night.</summary>
         public static NightLog Parse(IEnumerable<string> lines)
@@ -29,60 +37,77 @@ namespace MidnightManager.Core
             foreach (var line in lines)
             {
                 var parts = line.Split('=');
-                if (parts.Length == 2
-                    && DateTime.TryParseExact(parts[0].Trim(), NightFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var night)
-                    && DateTime.TryParseExact(parts[1].Trim(), BedtimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var bedtime))
-                    log.bedtimes[night] = bedtime;
+                if (parts.Length != 2 || !DateTime.TryParseExact(parts[0].Trim(), NightFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                    continue;
+                var values = parts[1].Split(',');
+                if (values.Length == 4
+                    && DateTime.TryParseExact(values[0].Trim(), BedtimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var bedtime)
+                    && TryClock(values[1], out int start) && TryClock(values[2], out int ideal) && TryClock(values[3], out int stop))
+                    log.nights[date] = new Night { Bedtime = bedtime, StartMinute = start, BedtimeMinute = ideal, StopMinute = stop };
             }
             return log;
         }
 
-        public IEnumerable<string> ToLines() => bedtimes.Select(pair =>
-            pair.Key.ToString(NightFormat, CultureInfo.InvariantCulture) + "=" + pair.Value.ToString(BedtimeFormat, CultureInfo.InvariantCulture));
+        static bool TryClock(string text, out int minute)
+        {
+            bool parsed = TimeSpan.TryParseExact(text.Trim(), ClockFormat, CultureInfo.InvariantCulture, out var time);
+            minute = (int)time.TotalMinutes;
+            return parsed;
+        }
 
-        public void Clear() => bedtimes.Clear();
+        static string Clock(int minute) => TimeSpan.FromMinutes(minute).ToString(ClockFormat, CultureInfo.InvariantCulture);
+
+        public IEnumerable<string> ToLines() => nights.Select(pair => pair.Key.ToString(NightFormat, CultureInfo.InvariantCulture) + "=" + string.Join(",",
+            pair.Value.Bedtime.ToString(BedtimeFormat, CultureInfo.InvariantCulture), Clock(pair.Value.StartMinute), Clock(pair.Value.BedtimeMinute), Clock(pair.Value.StopMinute)));
+
+        public void Clear() => nights.Clear();
 
         /// <summary>
-        /// Takes the last input time during the night that started at <paramref name="nightStart"/>, and returns true
-        /// when the night's bedtime changed. The stored bedtime is always the latest input, so a new input that is a
-        /// <see cref="SleepGap"/> or more after it proves an idle gap, and the rule survives a restart or a sleeping PC.
-        /// A gap that starts before the start time is a break in the evening, not sleep.
+        /// Takes the last input time during tonight's window and returns true when the night's bedtime changed. The stored
+        /// bedtime is always the latest input, so a new input that is a <see cref="SleepGap"/> or more after it proves an idle
+        /// gap, and the rule survives a restart or a sleeping PC. A gap that starts before the start time is a break in the
+        /// evening, not sleep.
         /// </summary>
-        public bool Observe(DateTime nightStart, DateTime lastInput)
+        public bool Observe(NagScheduler schedule, DateTime now, DateTime lastInput)
         {
             lastInput = lastInput.AddTicks(-(lastInput.Ticks % TimeSpan.TicksPerMinute));
-            var night = nightStart.Date;
-            if (bedtimes.TryGetValue(night, out var bedtime))
+            var date = schedule.StartOfNight(now).Date;
+            if (nights.TryGetValue(date, out var night))
             {
-                if (lastInput <= bedtime) return false;
-                if (bedtime >= nightStart && lastInput - bedtime >= SleepGap) return false;
+                if (lastInput <= night.Bedtime) return false;
+                if (night.Bedtime >= date.AddMinutes(night.StartMinute) && lastInput - night.Bedtime >= SleepGap) return false;
             }
             else
             {
-                foreach (var old in bedtimes.Keys.Where(key => key < night.AddDays(-MemoryNights)).ToList()) bedtimes.Remove(old);
+                foreach (var old in nights.Keys.Where(key => key < date.AddDays(-KeptNights)).ToList()) nights.Remove(old);
             }
-            bedtimes[night] = lastInput;
+            nights[date] = new Night { Bedtime = lastInput, StartMinute = schedule.StartMinute, BedtimeMinute = schedule.BedtimeMinute, StopMinute = schedule.StopMinute };
             return true;
         }
 
-        /// <summary>
-        /// The minutes past the ideal bedtime of each recorded night in the <see cref="MemoryNights"/> nights before
-        /// <paramref name="tonight"/>. Each value is limited to the window, so a PC left idle all evening counts as
-        /// in bed at the start time. Tonight is left out, so its ramp stays the same all night.
-        /// </summary>
-        public List<double> Lateness(DateTime tonight, int startMinute, int bedtimeMinute, int stopMinute)
+        /// <summary>The lateness of each recorded night in the <see cref="MemoryNights"/> nights before tonight. Tonight is left out, so its ramp stays the same all night.</summary>
+        public List<double> Lateness(DateTime tonight) => nights
+            .Where(pair => pair.Key >= tonight.Date.AddDays(-MemoryNights) && pair.Key < tonight.Date)
+            .Select(pair => LatenessOf(pair.Key, pair.Value)).ToList();
+
+        /// <summary>Every calendar night from the one before tonight back to the oldest stored night, newest first. A night with no record has only its date.</summary>
+        public List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness)> History(DateTime tonight)
         {
-            var lateness = new List<double>();
-            foreach (var pair in bedtimes)
-            {
-                if (pair.Key < tonight.Date.AddDays(-MemoryNights) || pair.Key >= tonight.Date) continue;
-                var start = pair.Key.AddMinutes(startMinute);
-                var end = start + TimeWindow.Length(startMinute, stopMinute);
-                var ideal = start + TimeWindow.Elapsed(startMinute, TimeSpan.FromMinutes(bedtimeMinute));
-                var bedtime = pair.Value < start ? start : pair.Value > end ? end : pair.Value;
-                lateness.Add((bedtime - ideal).TotalMinutes);
-            }
-            return lateness;
+            var history = new List<(DateTime, DateTime?, int?, double?)>();
+            if (nights.Count == 0) return history;
+            for (var date = tonight.Date.AddDays(-1); date >= nights.Keys.First(); date = date.AddDays(-1))
+                history.Add(nights.TryGetValue(date, out var night) ? (date, night.Bedtime, night.BedtimeMinute, LatenessOf(date, night)) : (date, null, null, null));
+            return history;
+        }
+
+        /// <summary>Minutes past the night's ideal bedtime, limited to its window, so a PC left idle all evening counts as in bed at the start time.</summary>
+        static double LatenessOf(DateTime date, Night night)
+        {
+            var start = date.AddMinutes(night.StartMinute);
+            var end = start + TimeWindow.Length(night.StartMinute, night.StopMinute);
+            var ideal = start + TimeWindow.Elapsed(night.StartMinute, TimeSpan.FromMinutes(night.BedtimeMinute));
+            var bedtime = night.Bedtime < start ? start : night.Bedtime > end ? end : night.Bedtime;
+            return (bedtime - ideal).TotalMinutes;
         }
 
         /// <summary>

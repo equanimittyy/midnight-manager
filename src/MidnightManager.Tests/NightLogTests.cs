@@ -4,22 +4,24 @@ using Xunit;
 
 public class NightLogTests
 {
-    const int Start = 22 * 60, Bedtime = 23 * 60, Stop = 6 * 60;
     static readonly DateTime Night = new DateTime(2026, 11, 28);
-    static readonly DateTime NightStart = Night.AddHours(22);
+
+    static NagScheduler Schedule() => new NagScheduler { StartMinute = 22 * 60, BedtimeMinute = 23 * 60, StopMinute = 6 * 60 };
 
     static DateTime Evening(int hour, int minute = 0) => Night.AddHours(hour).AddMinutes(minute);
     static DateTime Morning(int hour, int minute = 0) => Night.AddDays(1).AddHours(hour).AddMinutes(minute);
 
-    static double LatenessOf(NightLog log) => Assert.Single(log.Lateness(Night.AddDays(1), Start, Bedtime, Stop));
+    static bool See(NightLog log, DateTime input) => log.Observe(Schedule(), input < Evening(22) ? Evening(22) : input, input);
+
+    static double LatenessOf(NightLog log) => Assert.Single(log.Lateness(Night.AddDays(1)));
 
     [Fact]
     public void KeepsTheLatestInputOfTheNight()
     {
         var log = new NightLog();
-        Assert.True(log.Observe(NightStart, Evening(22, 30)));
-        Assert.True(log.Observe(NightStart, Evening(23, 10)));
-        Assert.False(log.Observe(NightStart, Evening(23, 5)));
+        Assert.True(See(log, Evening(22, 30)));
+        Assert.True(See(log, Evening(23, 10)));
+        Assert.False(See(log, Evening(23, 5)));
         Assert.Equal(10, LatenessOf(log));
     }
 
@@ -27,8 +29,8 @@ public class NightLogTests
     public void InputAfterASleepGapDoesNotCount()
     {
         var log = new NightLog();
-        log.Observe(NightStart, Morning(1));
-        Assert.False(log.Observe(NightStart, Morning(5)));
+        See(log, Morning(1));
+        Assert.False(See(log, Morning(5)));
         Assert.Equal(120, LatenessOf(log));
     }
 
@@ -36,32 +38,65 @@ public class NightLogTests
     public void ABreakBeforeTheStartTimeIsNotSleep()
     {
         var log = new NightLog();
-        log.Observe(NightStart, Evening(20));
-        Assert.True(log.Observe(NightStart, Evening(23, 30)));
-        Assert.True(log.Observe(NightStart, Morning(2)));
+        See(log, Evening(20));
+        Assert.True(See(log, Evening(23, 30)));
+        Assert.True(See(log, Morning(2)));
         Assert.Equal(180, LatenessOf(log));
+    }
+
+    [Fact]
+    public void LatenessUsesTheScheduleOfThatNight()
+    {
+        var log = new NightLog();
+        var schedule = Schedule();
+        log.Observe(schedule, Evening(23, 30), Evening(23, 30));
+        schedule.BedtimeMinute = 22 * 60;
+        Assert.Equal(30, LatenessOf(log));
+        Assert.Equal(new[] { "2026-11-28=2026-11-28 23:30,22:00,23:00,06:00" }, log.ToLines());
     }
 
     [Fact]
     public void LatenessStaysInsideTheWindow()
     {
-        var log = NightLog.Parse(new[] { "2026-11-26=2026-11-26 20:00", "2026-11-27=2026-11-28 07:30" });
-        Assert.Equal(new[] { -60.0, 420.0 }, log.Lateness(Night, Start, Bedtime, Stop));
+        var log = NightLog.Parse(new[] { "2026-11-26=2026-11-26 20:00,22:00,23:00,06:00", "2026-11-27=2026-11-28 07:30,22:00,23:00,06:00" });
+        Assert.Equal(new[] { -60.0, 420.0 }, log.Lateness(Night));
     }
 
     [Fact]
     public void OnlyTheTwoWeeksBeforeTonightCount()
     {
-        var log = NightLog.Parse(new[] { "2026-11-13=2026-11-13 23:00", "2026-11-14=2026-11-14 23:30", "2026-11-28=2026-11-29 02:00" });
-        Assert.Equal(new[] { 30.0 }, log.Lateness(Night, Start, Bedtime, Stop));
+        var log = NightLog.Parse(new[]
+        {
+            "2026-11-13=2026-11-13 23:00,22:00,23:00,06:00",
+            "2026-11-14=2026-11-14 23:30,22:00,23:00,06:00",
+            "2026-11-28=2026-11-29 02:00,22:00,23:00,06:00",
+        });
+        Assert.Equal(new[] { 30.0 }, log.Lateness(Night));
     }
 
     [Fact]
-    public void ANewNightDropsNightsOutsideTheMemory()
+    public void ANewNightDropsNightsOlderThanNinetyNights()
     {
-        var log = NightLog.Parse(new[] { "2026-11-13=2026-11-13 23:00", "2026-11-14=2026-11-14 23:30" });
-        log.Observe(NightStart, Evening(23).AddSeconds(42));
-        Assert.Equal(new[] { "2026-11-14=2026-11-14 23:30", "2026-11-28=2026-11-28 23:00" }, log.ToLines());
+        var log = NightLog.Parse(new[] { "2026-08-29=2026-08-29 23:00,22:00,23:00,06:00", "2026-08-30=2026-08-30 23:30,22:00,23:00,06:00" });
+        See(log, Evening(23).AddSeconds(42));
+        Assert.Equal(new[] { "2026-08-30=2026-08-30 23:30,22:00,23:00,06:00", "2026-11-28=2026-11-28 23:00,22:00,23:00,06:00" }, log.ToLines());
+    }
+
+    [Fact]
+    public void HistoryListsEveryNightNewestFirstWithGaps()
+    {
+        var log = NightLog.Parse(new[]
+        {
+            "2026-11-25=2026-11-26 00:15,22:00,23:00,06:00",
+            "2026-11-27=2026-11-27 22:51,22:00,23:00,06:00",
+            "2026-11-28=2026-11-29 01:00,22:00,23:00,06:00",
+        });
+        var history = log.History(Night);
+        Assert.Equal(new[] { Night.AddDays(-1), Night.AddDays(-2), Night.AddDays(-3) }, history.ConvertAll(night => night.Date));
+        Assert.Equal(-9.0, history[0].Lateness);
+        Assert.Equal(23 * 60, history[0].IdealMinute);
+        Assert.Null(history[1].Bedtime);
+        Assert.Equal(75.0, history[2].Lateness);
     }
 
     [Theory]
@@ -94,14 +129,14 @@ public class NightLogTests
     [Fact]
     public void BrokenLinesAreSkipped()
     {
-        var lines = new[] { "2026-11-27=2026-11-28 01:42", "junk", "2026-11-26=late", "" };
-        Assert.Equal(new[] { "2026-11-27=2026-11-28 01:42" }, NightLog.Parse(lines).ToLines());
+        var lines = new[] { "2026-11-27=2026-11-28 01:42,22:00,23:00,06:00", "junk", "2026-11-26=late,22:00,23:00,06:00", "2026-11-25=2026-11-26 01:00", "" };
+        Assert.Equal(new[] { "2026-11-27=2026-11-28 01:42,22:00,23:00,06:00" }, NightLog.Parse(lines).ToLines());
     }
 
     [Fact]
     public void ClearForgetsEveryNight()
     {
-        var log = NightLog.Parse(new[] { "2026-11-27=2026-11-28 01:42" });
+        var log = NightLog.Parse(new[] { "2026-11-27=2026-11-28 01:42,22:00,23:00,06:00" });
         log.Clear();
         Assert.Empty(log.ToLines());
     }

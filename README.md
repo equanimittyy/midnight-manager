@@ -5,7 +5,7 @@ A small Windows tray app for people who stay up late at their PC.
 - **Quiet hours.** During a night window, the app listens to your microphone. When you stay too loud for a few seconds, it warns you. It measures loudness only and never records audio.
 - **Bedtime nagging.** The app nags you to go to bed. You set a start time, an ideal bedtime, and a stop time. Before your ideal bedtime, the nags are rare and gentle. After it, they come more often and get harder to ignore. The app learns how late you usually stay at your PC: after late nights, the nags get harsh sooner, and after early nights, they relax. A harshness slider sets how much a late night costs. Nagging is off by default. Turn it on from the Bedtime tab.
 
-The app stores only one thing about your nights: the time of your last keyboard or mouse input. That history covers the last 2 weeks, stays on your PC, and you can clear it at any time: right-click the habit line in the Ladder card on the Bedtime tab.
+The app stores only one thing about your nights: the time of your last keyboard or mouse input. The last 2 weeks set how harsh the nags get, and the app keeps about 3 months so you can see your nights. The history stays on your PC. Click the habit line in the Ladder card on the Bedtime tab to see each night, or right-click it to clear the history.
 
 Status: in development. There is no release yet.
 

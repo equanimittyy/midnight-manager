@@ -392,9 +392,14 @@ namespace MidnightManager
             var ladder = new Card { Bounds = new Rectangle(right, rulesHeight + gap, col, alertsHeight) };
             page.Controls.Add(ladder);
             Caption(ladder, "LADDER", 18, 16);
-            habit = new Label { ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(90, 12, col - 18 - 90, 20) };
-            tips.SetToolTip(habit, "Your last 2 weeks at the PC, which set how fast the nags climb after your ideal bedtime. Right-click to clear the history.");
-            AddResetMenu(habit, () => nights.ToLines().Any(), ClearHistory, "Clear history");
+            habit = new Label
+            {
+                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand,
+                Bounds = new Rectangle(90, 12, col - 18 - 90, 20),
+            };
+            habit.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowHistory(); };
+            tips.SetToolTip(habit, "Your last 2 weeks at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night, or right-click to clear the history.");
+            AddResetMenu(habit, () => nights.ToLines().Any(), () => ClearHistory(this), "Clear history");
             ladder.Controls.Add(habit);
             for (int i = 0; i < tierRows.Length; i++)
             {
@@ -603,27 +608,36 @@ namespace MidnightManager
             else Tick();
         }
 
-        void ClearHistory()
+        bool ClearHistory(IWin32Window owner)
         {
-            if (MessageBox.Show(this, "Clear the record of your last 2 weeks? Until new nights are recorded, the nags climb at the normal speed.", Text,
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed.", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             nights.Clear();
             SaveNights();
             Tick();
+            return true;
+        }
+
+        void ShowHistory()
+        {
+            var now = DateTime.Now;
+            int ramp = (int)Math.Round(nagger.RampLength.TotalMinutes);
+            string rampText = ramp % 60 == 0 ? ramp / 60 + " h" : ramp < 60 ? ramp + " min" : ramp / 60 + " h " + ramp % 60 + " min";
+            string summary = habit.Text + ". Full force comes " + rampText + " after the ideal bedtime.";
+            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, ClearHistory))
+                dialog.ShowDialog(this);
         }
 
         void UpdateHabit(DateTime now)
         {
-            var lateness = nights.Lateness(nagger.NightOf(now), settings.NagFrom, settings.NagBedtime, settings.NagTo);
+            var lateness = nights.Lateness(nagger.NightOf(now));
             nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness);
             if (lateness.Count == 0)
             {
                 habit.Text = "No nights recorded yet";
                 return;
             }
-            int minutes = (int)Math.Round(lateness.Average());
-            string average = minutes == 0 ? "On time" : Math.Abs(minutes) + (minutes > 0 ? " min late" : " min early");
-            habit.Text = average + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
+            habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
         }
 
         void Apply()
@@ -665,7 +679,7 @@ namespace MidnightManager
         {
             var now = DateTime.Now;
             UpdateMic(now);
-            if (settings.Nag && nagger.IsActive(now) && nights.Observe(nagger.StartOfNight(now), now - UserIdle.Duration)) SaveNights();
+            if (settings.Nag && nagger.IsActive(now) && nights.Observe(nagger, now, now - UserIdle.Duration)) SaveNights();
             UpdateHabit(now);
             if (NagActive(now))
             {

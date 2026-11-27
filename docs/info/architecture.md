@@ -66,17 +66,19 @@ These rules protect the user and the people near them:
 
 ### Habit
 
-`NightLog` (`src/MidnightManager.Core/NightLog.cs`) keeps one observed bedtime for each night, and `MainForm.UpdateHabit` sets the scheduler's ramp from it.
+`NightLog` (`src/MidnightManager.Core/NightLog.cs`) keeps one observed bedtime for each night, together with the start time, ideal bedtime, and stop time in effect that night. `MainForm.UpdateHabit` sets the scheduler's ramp from it.
 
 - **Observed bedtime** is the time of the last keyboard or mouse input of the night. The app observes while the time is inside the nag window and nagging is on, also during a pause, because the history records what the user does, not what the app shows. The input time can be earlier than the start time.
 - **Sleep gap.** After an idle gap of 3 hours or more that starts at or after the start time, the night is closed, and later input does not change it. So a user who goes to bed at 1:00 AM and uses the PC at 5:00 AM gets 1:00 AM. A gap that starts before the start time is a break in the evening, not sleep. The stored bedtime is always the latest input, so a new input 3 hours or more after it proves the gap, even after a restart or while the PC sleeps.
-- **Lateness** of a night is the observed bedtime minus the ideal bedtime, in minutes, limited to the window. An idle evening counts as in bed at the start time.
+- **Lateness** of a night is the observed bedtime minus that night's ideal bedtime, in minutes, limited to that night's window. An idle evening counts as in bed at the start time. Because each night keeps its own schedule, a later change to the schedule does not change how late past nights were.
 - **Cost** of a late night is its lateness multiplied by 2 × the "Harshness" slider (0 % to 100 %, 50 % by default). An early night always gives back 1 minute for each early minute. The cost is applied to each night before the mean, so at a high harshness a late night outweighs an early night of the same size.
 - **Ramp** is 2 hours minus the mean cost of the recorded nights in the 14 calendar nights before tonight, limited to the range from 30 minutes to 4 hours. With no recorded nights, the ramp is 2 hours. Tonight is not included, so the ladder times stay the same for the whole night.
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
 The title row of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
+
+Clicking it opens the history window (`HistoryDialog`). The window has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". Nights older than the 14 that set the ramp are dimmed. The window also has a "Clear history" button.
 
 ## Full-screen covers
 
@@ -114,7 +116,7 @@ The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name
 
 The "Reset all to default" button, at the right end of the tab row, asks the user to confirm and then replaces every value in this file with its default. It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
 
-The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42`: the date on which the night's window starts, then the observed bedtime to the minute. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than its 14-night memory. A line that does not parse is skipped. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
+The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the history window can show about 3 months while the ramp uses only the last 14. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 

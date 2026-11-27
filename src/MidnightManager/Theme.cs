@@ -112,5 +112,11 @@ namespace MidnightManager
             DwmSetWindowAttribute(window, CornerPreference, ref round, sizeof(int));
             DwmSetWindowAttribute(window, CaptionColor, ref caption, sizeof(int));
         }
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr window, string appName, string idList);
+
+        /// <summary>Windows before 10 version 1809 does not know the theme name and keeps light scroll bars.</summary>
+        public static void DarkScrollBars(IntPtr window) => SetWindowTheme(window, "DarkMode_Explorer", null);
     }
 }
