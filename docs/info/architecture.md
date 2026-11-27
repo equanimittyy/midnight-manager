@@ -40,7 +40,7 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A tier whose alert is a banner also has a banner colour. Each tier can also have its own title and message, which replace the built-in ones in whatever the tier shows.
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier whose alert is a banner also has a banner colour. Each tier can also have its own title and message, which replace the built-in ones in whatever the tier shows.
 
 In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
@@ -61,11 +61,26 @@ These rules protect the user and the people near them:
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
 
+## Sounds
+
+Each sound choice, for quiet hours and for each nag tier, offers the six built-in sounds and the user's own file. "Choose file…" at the end of the list opens a file picker. The picker rejects a file that Windows cannot play.
+
+| | Built-in sounds | The user's own file |
+|---|---|---|
+| Source | SFX Kit WAV files, embedded in the `.exe` | Any file that Windows can play, such as MP3, WAV, or WMA. The app stores its path and does not copy it. |
+| Player | `SoundPlayer` | MCI (`mciSendString`), because `SoundPlayer` plays only PCM WAV |
+| Loudness | Normalized, so one volume setting sounds alike for all six | As recorded |
+| Length | Full length | At most 10 seconds, because an alert has no stop button |
+
+If the file is gone or Windows can no longer play it, the app plays the built-in Alert sound instead, so an alert never goes silent.
+
 ## Settings
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagAlerts=Notification,Banner,Banner,FullScreen`. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
+
+`SoundId` and `NagSounds` use the index `Settings.CustomSound` (6) for the user's own file, and `SoundFile` and `NagSoundFiles` hold its path. A custom index with no path gets the default sound.
 
 The selected microphone is stored by its name. If that microphone is not connected, the app uses the Windows default microphone but keeps the saved name. When the microphone is connected again, the app uses it again.
 

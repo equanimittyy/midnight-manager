@@ -23,6 +23,7 @@ namespace MidnightManager
         const string DefaultMicrophone = "Windows default microphone";
         const string LoudTitle = "Too loud", LoudBody = "Keep it down a little. People may be asleep.";
         static readonly string[] AlertNames = { "None", "Notification", "Banner", "Full screen" };
+        const string ChooseFile = "Choose file…";
 
         readonly Settings settings = LoadSettings();
         readonly MicMeter mic = new MicMeter();
@@ -249,10 +250,9 @@ namespace MidnightManager
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
 
             sound = new Dropdown { Bounds = new Rectangle(18, 146, inner - 46, 36) };
-            sound.Items.AddRange(Sounds.Names);
             sound.Changed += (s, e) =>
             {
-                if (loading) return;
+                if (loading || !TakeSoundChoice(sound, false, ref settings.SoundFile, settings.SoundId)) return;
                 SettingChanged(s, e);
                 PreviewSound();
             };
@@ -305,11 +305,10 @@ namespace MidnightManager
 
             Note(tonight, "Sound", 18, 324);
             tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32) };
-            tierSound.Items.Add("None");
-            tierSound.Items.AddRange(Sounds.Names);
             tierSound.Changed += (s, e) =>
             {
-                if (loading) return;
+                int tier = tierTabs.Selected;
+                if (loading || !TakeSoundChoice(tierSound, true, ref settings.NagSoundFiles[tier], settings.NagSounds[tier])) return;
                 TierSettingChanged(s, e);
                 PreviewTierSound();
             };
@@ -481,6 +480,7 @@ namespace MidnightManager
             bannerToggle.Checked = settings.Banner;
             notificationToggle.Checked = settings.Notification;
             soundToggle.Checked = settings.Sound;
+            FillSounds(sound, false, settings.SoundFile);
             sound.SelectedIndex = settings.SoundId;
             volume.Value = settings.Volume;
             nagToggle.Checked = settings.Nag;
@@ -659,7 +659,7 @@ namespace MidnightManager
         {
             lastAlert = DateTime.Now;
             if (settings.Banner) FlashLoudBanner();
-            if (settings.Sound) Sounds.Play(settings.SoundId, settings.Volume / 100.0);
+            if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
             if (settings.Notification)
                 tray.ShowBalloonTip(4000, "Too loud", "You have been loud for a while. People may be asleep.", ToolTipIcon.Warning);
         }
@@ -671,7 +671,8 @@ namespace MidnightManager
         {
             var length = TimeSpan.Zero;
             if (settings.Banner) length = AlertBanner.Length(LoudBannerHold);
-            if (settings.Sound && Sounds.Length(settings.SoundId) > length) length = Sounds.Length(settings.SoundId);
+            var soundLength = settings.Sound ? Sounds.Length(settings.SoundId, settings.SoundFile) : TimeSpan.Zero;
+            if (soundLength > length) length = soundLength;
             if (settings.Notification && NotificationLength > length) length = NotificationLength;
             return length;
         }
@@ -684,7 +685,44 @@ namespace MidnightManager
             FlashLoudBanner();
         }
 
-        void PreviewSound() => Sounds.Play(settings.SoundId, settings.Volume / 100.0);
+        void PreviewSound() => Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
+
+        static void FillSounds(Dropdown box, bool withNone, string file)
+        {
+            box.Items.Clear();
+            if (withNone) box.Items.Add("None");
+            box.Items.AddRange(Sounds.Names);
+            if (file.Length > 0) box.Items.Add(Sounds.Name(Settings.CustomSound, file));
+            box.Items.Add(ChooseFile);
+            box.Invalidate();
+        }
+
+        /// <summary>
+        /// Handles a pick of "Choose file…", the last item. Returns false when the user cancels or picks a file that
+        /// does not play, after putting the dropdown back on <paramref name="current"/>.
+        /// </summary>
+        bool TakeSoundChoice(Dropdown box, bool withNone, ref string file, int current)
+        {
+            if (box.SelectedIndex != box.Items.Count - 1) return true;
+            string picked = PickSoundFile();
+            if (picked != null) file = picked;
+            loading = true;
+            FillSounds(box, withNone, file);
+            box.SelectedIndex = (picked != null ? Settings.CustomSound : current) + (withNone ? 1 : 0);
+            loading = false;
+            return picked != null;
+        }
+
+        string PickSoundFile()
+        {
+            using (var dialog = new OpenFileDialog { Title = "Choose an alert sound", Filter = "Sound files|*.mp3;*.wav;*.wma;*.m4a|All files|*.*" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return null;
+                if (Sounds.CanPlay(dialog.FileName)) return dialog.FileName;
+                MessageBox.Show(this, "Windows cannot play this file. Try an MP3 or WAV file.", "Midnight Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return null;
+            }
+        }
 
 
         void Nag(NagTier tier, DateTime now)
@@ -709,7 +747,7 @@ namespace MidnightManager
 
             int sound = settings.NagSounds[index];
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
-                Sounds.Play(sound, settings.NagVolumes[index] / 100.0);
+                Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
         void FlashNagBanner(NagTier tier, string title, string body) => banner.Flash(title, body,
@@ -755,6 +793,7 @@ namespace MidnightManager
             int tier = tierTabs.Selected;
             loading = true;
             tierAlert.SelectedIndex = (int)settings.NagAlerts[tier];
+            FillSounds(tierSound, true, settings.NagSoundFiles[tier]);
             tierSound.SelectedIndex = settings.NagSounds[tier] + 1;
             tierVolume.Value = settings.NagVolumes[tier];
             loading = false;
@@ -777,7 +816,7 @@ namespace MidnightManager
         {
             int tier = tierTabs.Selected;
             if (settings.NagSounds[tier] != Settings.NoSound)
-                Sounds.Play(settings.NagSounds[tier], settings.NagVolumes[tier] / 100.0);
+                Sounds.Play(settings.NagSounds[tier], settings.NagSoundFiles[tier], settings.NagVolumes[tier] / 100.0);
         }
 
         string Describe(NagTier tier)
@@ -785,7 +824,7 @@ namespace MidnightManager
             var alert = settings.NagAlerts[(int)tier];
             int sound = settings.NagSounds[(int)tier];
             string what = alert == NagAlert.None ? "" : AlertNames[(int)alert];
-            if (sound != Settings.NoSound) what += (what.Length > 0 ? " + " : "") + Sounds.Names[sound];
+            if (sound != Settings.NoSound) what += (what.Length > 0 ? " + " : "") + Sounds.Name(sound, settings.NagSoundFiles[(int)tier]);
             return what.Length > 0 ? what : "Nothing";
         }
 

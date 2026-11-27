@@ -11,6 +11,8 @@ public class SettingsTests
         original.NagAlerts[2] = NagAlert.FullScreen;
         original.NagSounds[0] = 5;
         original.NagVolumes[3] = 12;
+        original.NagSounds[1] = Settings.CustomSound;
+        original.NagSoundFiles[1] = @"C:\Sounds\bed, now.mp3";
         var copy = Settings.Parse(original.ToLines());
         Assert.Equal(original.ToLines(), copy.ToLines());
     }
@@ -62,9 +64,19 @@ public class SettingsTests
     [Fact]
     public void TierValuesAreClamped()
     {
-        var settings = Settings.Parse(new[] { "NagSounds=-5,2,99,0", "NagVolumes=200,-1,50,50" });
-        Assert.Equal(new[] { Settings.NoSound, 2, Settings.SoundCount - 1, 0 }, settings.NagSounds);
+        var settings = Settings.Parse(new[] { "NagSounds=-5,2,99,0", "NagSoundFiles=,,a.mp3,", "NagVolumes=200,-1,50,50" });
+        Assert.Equal(new[] { Settings.NoSound, 2, Settings.CustomSound, 0 }, settings.NagSounds);
         Assert.Equal(new[] { 100, 0, 50, 50 }, settings.NagVolumes);
+    }
+
+    [Fact]
+    public void CustomSoundWithoutAFileFallsBackToTheDefaultSound()
+    {
+        int custom = Settings.CustomSound;
+        var settings = Settings.Parse(new[] { $"SoundId={custom}", $"NagSounds={custom},{custom},{custom},{custom}", "NagSoundFiles=,,,b.mp3" });
+        var defaults = new Settings();
+        Assert.Equal(defaults.SoundId, settings.SoundId);
+        Assert.Equal(new[] { defaults.NagSounds[0], defaults.NagSounds[1], defaults.NagSounds[2], Settings.CustomSound }, settings.NagSounds);
     }
 
     [Fact]

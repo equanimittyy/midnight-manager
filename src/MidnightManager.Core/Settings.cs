@@ -14,7 +14,12 @@ namespace MidnightManager.Core
     public sealed class Settings
     {
         public const int SoundCount = 6;
+        /// <summary>The sound index that plays the user's own file (SoundFile, or the tier's NagSoundFiles entry).</summary>
+        public const int CustomSound = SoundCount;
         public const int NoSound = -1;
+        // Indexes into the app's sound list: Alert for quiet hours, and Ding, Phone and Alarm for the nag tiers.
+        const int DefaultSoundId = 2;
+        static readonly int[] DefaultNagSounds = { NoSound, 0, 4, 5 };
         public const string DefaultBannerColor = "#B0343C";
         static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
 
@@ -32,16 +37,18 @@ namespace MidnightManager.Core
         public string BannerBody = "";
         public bool Notification = false;
         public bool Sound = true;
-        public int SoundId = 2;
+        public int SoundId = DefaultSoundId;
+        public string SoundFile = "";
         public int Volume = 60;
 
         public bool Nag = true;
         public int NagFrom = 23 * 60;
         public int NagTo = 6 * 60;
         public int NagRampMinutes = 180;
-        // One entry per NagTier, Gentle first. The sounds index the app's list: Ding, Phone, Alarm.
+        // One entry per NagTier, Gentle first.
         public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
-        public int[] NagSounds = { NoSound, 0, 4, 5 };
+        public int[] NagSounds = (int[])DefaultNagSounds.Clone();
+        public string[] NagSoundFiles = { "", "", "", "" };
         public int[] NagVolumes = { 30, 35, 55, 75 };
         public string[] NagBannerColors = (string[])DefaultNagBannerColors.Clone();
         public string[] NagTitles = { "", "", "", "" };
@@ -124,14 +131,16 @@ namespace MidnightManager.Core
             AlertPauseSeconds = Limit(Math.Round(AlertPauseSeconds, 1), 0, 600);
             QuietFrom = Limit(QuietFrom, 0, TimeWindow.MinutesPerDay - 1);
             QuietTo = Limit(QuietTo, 0, TimeWindow.MinutesPerDay - 1);
-            SoundId = Limit(SoundId, 0, SoundCount - 1);
+            SoundId = Limit(SoundId, 0, CustomSound);
+            if (SoundId == CustomSound && SoundFile.Length == 0) SoundId = DefaultSoundId;
             Volume = Limit(Volume, 0, 100);
             NagFrom = Limit(NagFrom, 0, TimeWindow.MinutesPerDay - 1);
             NagTo = Limit(NagTo, 0, TimeWindow.MinutesPerDay - 1);
             NagRampMinutes = Limit(NagRampMinutes, 30, 8 * 60);
             for (int tier = 0; tier < NagSounds.Length; tier++)
             {
-                NagSounds[tier] = Limit(NagSounds[tier], NoSound, SoundCount - 1);
+                NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);
+                if (NagSounds[tier] == CustomSound && NagSoundFiles[tier].Length == 0) NagSounds[tier] = DefaultNagSounds[tier];
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
                 if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }
