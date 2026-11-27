@@ -9,7 +9,7 @@ All code is in `src/`.
 | Path | Role |
 |---|---|
 | `src/MidnightManager.Core/` | The pure logic: time windows, loudness, alert timing, nag escalation, settings. It targets `netstandard2.0`, so the app and the tests can both use it. It has no Windows dependencies. |
-| `src/MidnightManager/` | The WinForms app (`net48`): the window, the tray icon, the microphone, sounds, the banner, and the full-screen nag. |
+| `src/MidnightManager/` | The WinForms app (`net48`): the window, the tray icon, the microphone, sounds, the banner, and the full-screen covers. |
 | `src/MidnightManager.Tests/` | xUnit tests for the Core library. They target `net10.0`, so they run in the Linux dev container. |
 | `src/installer/MidnightManager.iss` | The Inno Setup script. |
 | `src/build.ps1` | The Windows build: it runs the tests, compiles the Release app, and builds the installer. |
@@ -25,8 +25,8 @@ The microphone path has four steps:
 2. `Loudness.Level` removes the DC offset and maps the RMS level from −60 dBFS to 0 dBFS onto a 0 to 100 scale.
 3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires on a loud reading when the bucket is full and the pause after the previous alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
 
-The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, and 5 seconds for a Windows notification. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The full-screen cover has no set length, so while a cover is on screen, the detector does not count. The next alert can come only after the user closes the cover and the pause has passed.
-4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and the full-screen cover, and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default) and a title and message for each alert, which replace the built-in ones. The text dialog has one tab for each alert and opens on the first ticked alert.
+The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the user closes the cover and the pause has passed.
+4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default) and a title and message for each alert, which replace the built-in ones. The text dialog has one tab for each alert and opens on the first ticked alert.
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -40,7 +40,7 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and the full-screen cover, or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
 
 In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
@@ -60,6 +60,19 @@ These rules protect the user and the people near them:
 - **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
+
+## Full-screen covers
+
+The "Alert" dropdown offers two covers. Both fill the screen under the mouse pointer, so ticking one clears the other.
+
+| | Soft full screen | Full screen |
+|---|---|---|
+| Class | `SoftCover` | `NagOverlay` |
+| Look | A 20 % navy tint, with the text near the top, below the banner | 94 % navy, with the text in the centre |
+| Mouse and keyboard | Never takes focus, and every click goes through to the window below | Blocks the mouse, and the dismiss button unlocks after 8 seconds |
+| How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close" |
+
+`SoftCover` is a layered window with per-pixel alpha, because `Form.Opacity` would fade the text along with the tint. The text has a dark outline, because a 20 % tint does not darken a bright window enough for white text.
 
 ## Sounds
 

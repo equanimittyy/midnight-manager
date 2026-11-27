@@ -37,9 +37,12 @@ namespace MidnightManager.Core
         public string BannerBody = "";
         public string NotificationTitle = "";
         public string NotificationBody = "";
+        public string SoftFullScreenTitle = "";
+        public string SoftFullScreenBody = "";
         public string FullScreenTitle = "";
         public string FullScreenBody = "";
         public bool Notification = false;
+        public bool SoftFullScreen = false;
         public bool FullScreen = false;
         public bool Sound = true;
         public int SoundId = DefaultSoundId;
@@ -53,6 +56,7 @@ namespace MidnightManager.Core
         // One entry per NagTier, Gentle first.
         public bool[] NagNotifications = { true, false, false, false };
         public bool[] NagBanners = { false, true, true, false };
+        public bool[] NagSoftFullScreens = { false, false, false, false };
         public bool[] NagFullScreens = { false, false, false, true };
         public int[] NagSounds = (int[])DefaultNagSounds.Clone();
         public string[] NagSoundFiles = { "", "", "", "" };
@@ -62,6 +66,8 @@ namespace MidnightManager.Core
         public string[] NagNotificationBodies = { "", "", "", "" };
         public string[] NagBannerTitles = { "", "", "", "" };
         public string[] NagBannerBodies = { "", "", "", "" };
+        public string[] NagSoftFullScreenTitles = { "", "", "", "" };
+        public string[] NagSoftFullScreenBodies = { "", "", "", "" };
         public string[] NagFullScreenTitles = { "", "", "", "" };
         public string[] NagFullScreenBodies = { "", "", "", "" };
 
