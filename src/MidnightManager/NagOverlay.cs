@@ -33,9 +33,8 @@ namespace MidnightManager
             countdown.Tick += (s, e) => Count();
         }
 
-        public void Present(string headline, string body, Color background)
+        public void Present(string headline, string body)
         {
-            BackColor = background;
             Bounds = Screen.FromPoint(Cursor.Position).Bounds;
             title.Text = headline;
             message.Text = body;

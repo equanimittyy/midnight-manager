@@ -30,7 +30,6 @@ namespace MidnightManager
         readonly NagScheduler nagger = new NagScheduler();
         readonly AlertBanner banner = new AlertBanner();
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly Random random = new Random();
         readonly Timer clock = new Timer { Interval = 1000 };
         readonly ToolTip tips = new ToolTip();
         readonly Icon trayNormal, trayWarn, trayAlert, trayIdle;
@@ -54,7 +53,7 @@ namespace MidnightManager
         Toggle autostart, quietScheduled, bannerToggle, notificationToggle, soundToggle;
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
-        PaletteButton bannerColor, tierColor;
+        PaletteButton bannerColor, tierBannerColor;
         TextButton bannerText, tierText;
 
         Readout nagReadout;
@@ -300,9 +299,9 @@ namespace MidnightManager
             tonight.Controls.Add(tierAlert);
             tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 281, 26, 26), "Nag text for this tier",
                 () => (settings.NagTitles[tierTabs.Selected], settings.NagBodies[tierTabs.Selected]),
-                () => ("A built-in title, picked at random", "A built-in message, picked at random"), SetTierText);
-            tierColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 281, 26, 26), "Colour of this tier's banner or full-screen cover.",
-                () => settings.NagColors[tierTabs.Selected], () => Settings.DefaultNagColor((NagTier)tierTabs.Selected), SetTierColor);
+                () => (NagMessages.Title((NagTier)tierTabs.Selected), NagMessages.Body((NagTier)tierTabs.Selected)), SetTierText);
+            tierBannerColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 281, 26, 26), "Banner colour for this tier.",
+                () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
 
             Note(tonight, "Sound", 18, 324);
             tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32) };
@@ -556,9 +555,9 @@ namespace MidnightManager
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
-            tierColor.Visible = settings.NagAlerts[tier] == NagAlert.Banner || settings.NagAlerts[tier] == NagAlert.FullScreen;
+            tierBannerColor.Visible = settings.NagAlerts[tier] == NagAlert.Banner;
             tierText.Visible = settings.NagAlerts[tier] != NagAlert.None;
-            tierColor.Color = ColorTranslator.FromHtml(settings.NagColors[tier]);
+            tierBannerColor.Color = ColorTranslator.FromHtml(settings.NagBannerColors[tier]);
 
             rampStart.Text = TimeWindow.Format(settings.NagFrom) + " bedtime";
             rampEnd.Text = "full force " + TimeWindow.Format(settings.NagFrom + settings.NagRampMinutes);
@@ -691,8 +690,8 @@ namespace MidnightManager
         void Nag(NagTier tier, DateTime now)
         {
             int index = (int)tier;
-            string title = OrBuiltIn(settings.NagTitles[index], NagMessages.Title(tier, random));
-            string body = OrBuiltIn(settings.NagBodies[index], NagMessages.Body(tier, random, now.ToString("HH:mm")));
+            string title = OrBuiltIn(settings.NagTitles[index], NagMessages.Title(tier));
+            string body = OrBuiltIn(settings.NagBodies[index], NagMessages.Body(tier));
 
             switch (settings.NagAlerts[index])
             {
@@ -704,7 +703,7 @@ namespace MidnightManager
                     break;
                 case NagAlert.FullScreen:
                     if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-                    overlay.Present(title, body, ColorTranslator.FromHtml(settings.NagColors[index]));
+                    overlay.Present(title, body);
                     break;
             }
 
@@ -714,16 +713,15 @@ namespace MidnightManager
         }
 
         void FlashNagBanner(NagTier tier, string title, string body) => banner.Flash(title, body,
-            ColorTranslator.FromHtml(settings.NagColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier));
+            ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier));
 
-        void SetTierColor(string hex)
+        void SetTierBannerColor(string hex)
         {
             var tier = (NagTier)tierTabs.Selected;
-            settings.NagColors[(int)tier] = hex;
+            settings.NagBannerColors[(int)tier] = hex;
             SaveSettings();
             Apply();
-            // No preview for the full-screen cover: it would lock the screen for 8 seconds on every try.
-            if (settings.NagAlerts[(int)tier] == NagAlert.Banner) PreviewTierBanner(tier);
+            PreviewTierBanner(tier);
         }
 
         void SetTierText(string title, string body)
@@ -737,8 +735,8 @@ namespace MidnightManager
         }
 
         void PreviewTierBanner(NagTier tier) => FlashNagBanner(tier,
-            OrBuiltIn(settings.NagTitles[(int)tier], NagMessages.Title(tier, random)),
-            OrBuiltIn(settings.NagBodies[(int)tier], NagMessages.Body(tier, random, DateTime.Now.ToString("HH:mm"))));
+            OrBuiltIn(settings.NagTitles[(int)tier], NagMessages.Title(tier)),
+            OrBuiltIn(settings.NagBodies[(int)tier], NagMessages.Body(tier)));
 
         void SetBannerText(string title, string body)
         {
@@ -749,9 +747,8 @@ namespace MidnightManager
             FlashLoudBanner();
         }
 
-        /// <summary>Custom text, with {time} filled in, or the built-in text when the custom text is empty.</summary>
         static string OrBuiltIn(string custom, string builtIn) =>
-            custom.Length > 0 ? custom.Replace("{time}", DateTime.Now.ToString("HH:mm")) : builtIn;
+            (custom.Length > 0 ? custom : builtIn).Replace("{time}", DateTime.Now.ToString("HH:mm"));
 
         void ShowTierSettings()
         {

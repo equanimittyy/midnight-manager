@@ -17,7 +17,7 @@ namespace MidnightManager.Core
         public const int SoundCount = 6;
         public const int NoSound = -1;
         public const string DefaultBannerColor = "#B0343C";
-        static readonly string[] DefaultNagColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
+        static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
 
         public string Device = "";
         public int Threshold = 65;
@@ -44,7 +44,7 @@ namespace MidnightManager.Core
         public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
         public int[] NagSounds = { NoSound, 0, 3, 4 };
         public int[] NagVolumes = { 30, 35, 55, 75 };
-        public string[] NagColors = (string[])DefaultNagColors.Clone();
+        public string[] NagBannerColors = (string[])DefaultNagBannerColors.Clone();
         public string[] NagTitles = { "", "", "", "" };
         public string[] NagBodies = { "", "", "", "" };
 
@@ -134,11 +134,11 @@ namespace MidnightManager.Core
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, SoundCount - 1);
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
-                if (!IsHexColor(NagColors[tier])) NagColors[tier] = DefaultNagColors[tier];
+                if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }
         }
 
-        public static string DefaultNagColor(NagTier tier) => DefaultNagColors[(int)tier];
+        public static string DefaultNagBannerColor(NagTier tier) => DefaultNagBannerColors[(int)tier];
 
         static int Limit(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
         static double Limit(double value, double min, double max) => Math.Max(min, Math.Min(max, value));

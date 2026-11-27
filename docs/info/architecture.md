@@ -40,7 +40,7 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A tier whose alert is a banner or the full-screen cover also has a colour, which fills the banner or the cover. Each tier can also have its own title and message, which replace the built-in random messages in whatever the tier shows.
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has an alert (none, a Windows notification, a banner, or the full-screen cover), a sound (none or one of the six sounds), and a volume. A tier whose alert is a banner also has a banner colour. Each tier can also have its own title and message, which replace the built-in ones in whatever the tier shows.
 
 In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
@@ -53,7 +53,7 @@ With the default schedule (bedtime 23:00, full force after 3 hours) and the defa
 | Harsh | 01:00 | 6 min | Banner (8 s) | Pulse at 55 % |
 | Relentless | 02:00 | 3 min | Full screen | Siren at 75 % |
 
-Nags stop at the "stop nagging" time (06:00 by default). The messages get harsher with each tier and show the current time (`NagMessages`).
+Nags stop at the "stop nagging" time (06:00 by default). Each tier has one built-in title and message (`NagMessages`). They get harsher with each tier, and the message shows the current time.
 
 These rules protect the user and the people near them:
 

@@ -96,16 +96,12 @@ public class NaggingTests
     }
 
     [Fact]
-    public void MessagesExistForEveryTierAndShowTheTime()
+    public void EveryTierHasATitleAndAMessageThatShowsTheTime()
     {
-        var random = new Random(1);
         foreach (NagTier tier in Enum.GetValues(typeof(NagTier)))
         {
-            Assert.False(string.IsNullOrWhiteSpace(NagMessages.Title(tier, random)));
-            bool sawTime = false;
-            for (int i = 0; i < 50; i++)
-                sawTime |= NagMessages.Body(tier, random, "02:14").Contains("02:14");
-            Assert.True(sawTime);
+            Assert.False(string.IsNullOrWhiteSpace(NagMessages.Title(tier)));
+            Assert.Contains("{time}", NagMessages.Body(tier));
         }
     }
 }

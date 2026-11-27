@@ -106,10 +106,10 @@ public class SettingsTests
     }
 
     [Fact]
-    public void BadTierColorFallsBackForThatTierOnly()
+    public void BadTierBannerColorFallsBackForThatTierOnly()
     {
-        var settings = Settings.Parse(new[] { "NagColors=#000000,blue,#111111,#222222" });
-        Assert.Equal(new[] { "#000000", Settings.DefaultNagColor(NagTier.Firm), "#111111", "#222222" }, settings.NagColors);
+        var settings = Settings.Parse(new[] { "NagBannerColors=#000000,blue,#111111,#222222" });
+        Assert.Equal(new[] { "#000000", Settings.DefaultNagBannerColor(NagTier.Firm), "#111111", "#222222" }, settings.NagBannerColors);
     }
 
     [Fact]
