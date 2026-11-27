@@ -14,7 +14,7 @@ namespace MidnightManager.Core
     public sealed class Settings
     {
         public const int SoundCount = 6;
-        /// <summary>The sound index that plays the user's own file (SoundFile, or the tier's NagSoundFiles entry).</summary>
+        /// <summary>The sound index that plays one of the user's own files (SoundFile, or the tier's NagSoundFiles entry).</summary>
         public const int CustomSound = SoundCount;
         public const int NoSound = -1;
         // Indexes into the app's sound list: Alert for quiet hours, and Ding, Phone and Alarm for the nag tiers.
@@ -47,6 +47,8 @@ namespace MidnightManager.Core
         public bool Sound = true;
         public int SoundId = DefaultSoundId;
         public string SoundFile = "";
+        // Every sound picker offers all of these files.
+        public string[] CustomSounds = { };
         public int Volume = 60;
 
         public bool Nag = false;
@@ -88,14 +90,18 @@ namespace MidnightManager.Core
             return settings;
         }
 
-        /// <summary>An array must have as many values as its default, so a per-tier list always covers every tier.</summary>
+        /// <summary>
+        /// An array must have as many values as its default, so a per-tier list always covers every tier. An array
+        /// whose default is empty can have any number of values.
+        /// </summary>
         static bool TryRead(Type type, string text, object current, out object value)
         {
             value = null;
             if (type.IsArray)
             {
                 var parts = SplitList(text);
-                if (parts.Count != ((Array)current).Length) return false;
+                int length = ((Array)current).Length;
+                if (length > 0 && parts.Count != length) return false;
                 var array = Array.CreateInstance(type.GetElementType(), parts.Count);
                 for (int index = 0; index < parts.Count; index++)
                 {
@@ -161,9 +167,33 @@ namespace MidnightManager.Core
                 NagVolumes[tier] = Limit(NagVolumes[tier], 0, 100);
                 if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }
+            // Adding the pickers' files carries over settings saved before this list existed. An empty list reads back
+            // as one empty value.
+            var seen = new HashSet<string>(Paths);
+            CustomSounds = CustomSounds.Append(SoundFile).Concat(NagSoundFiles).Where(file => file.Length > 0 && seen.Add(file)).ToArray();
+        }
+
+        public int CustomSoundIndex(string file) => Array.FindIndex(CustomSounds, known => Paths.Equals(known, file));
+
+        public void AddCustomSound(string file)
+        {
+            CustomSounds = CustomSounds.Append(file).ToArray();
+            Clamp();
+        }
+
+        /// <summary>Takes the file off every picker. A picker that played it gets its default sound back.</summary>
+        public void RemoveCustomSound(string file)
+        {
+            CustomSounds = CustomSounds.Where(known => !Paths.Equals(known, file)).ToArray();
+            if (Paths.Equals(SoundFile, file)) SoundFile = "";
+            for (int tier = 0; tier < NagSoundFiles.Length; tier++)
+                if (Paths.Equals(NagSoundFiles[tier], file)) NagSoundFiles[tier] = "";
+            Clamp();
         }
 
         public static string DefaultNagBannerColor(NagTier tier) => DefaultNagBannerColors[(int)tier];
+
+        static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
         static int Limit(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
         static double Limit(double value, double min, double max) => Math.Max(min, Math.Min(max, value));

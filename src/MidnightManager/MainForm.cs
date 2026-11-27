@@ -272,13 +272,14 @@ namespace MidnightManager
                 () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
 
-            sound = new Dropdown { Bounds = new Rectangle(18, 146, inner - 46, 36) };
+            sound = new Dropdown { Bounds = new Rectangle(18, 146, inner - 46, 36), CanRemove = index => CustomSoundAt(index, false) >= 0 };
             sound.Changed += (s, e) =>
             {
-                if (loading || !TakeSoundChoice(sound, false, ref settings.SoundFile, settings.SoundId)) return;
+                if (loading || !TakeSoundChoice(sound, false, ref settings.SoundId, ref settings.SoundFile)) return;
                 SettingChanged(s, e);
                 PreviewSound();
             };
+            sound.Removed += index => RemoveSound(CustomSoundAt(index, false));
             alerts.Controls.Add(sound);
             soundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, 146, 38, 36) };
             soundPreview.Click += (s, e) => PreviewSound();
@@ -327,14 +328,15 @@ namespace MidnightManager
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
 
             Note(tonight, "Sound", 18, 324);
-            tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32) };
+            tierSound = new Dropdown { Bounds = new Rectangle(100, 318, inner - 82 - 44, 32), CanRemove = index => CustomSoundAt(index, true) >= 0 };
             tierSound.Changed += (s, e) =>
             {
                 int tier = tierTabs.Selected;
-                if (loading || !TakeSoundChoice(tierSound, true, ref settings.NagSoundFiles[tier], settings.NagSounds[tier])) return;
+                if (loading || !TakeSoundChoice(tierSound, true, ref settings.NagSounds[tier], ref settings.NagSoundFiles[tier])) return;
                 TierSettingChanged(s, e);
                 PreviewTierSound();
             };
+            tierSound.Removed += index => RemoveSound(CustomSoundAt(index, true));
             tonight.Controls.Add(tierSound);
             tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 18 - 38, 318, 38, 32) };
             tierSoundPreview.Click += (s, e) => PreviewTierSound();
@@ -501,8 +503,7 @@ namespace MidnightManager
             quietTo.Value = settings.QuietTo;
             loudAlert.Checks = new[] { settings.Notification, settings.Banner, settings.SoftFullScreen, settings.FullScreen };
             soundToggle.Checked = settings.Sound;
-            FillSounds(sound, false, settings.SoundFile);
-            sound.SelectedIndex = settings.SoundId;
+            ShowSound(sound, false, settings.SoundId, settings.SoundFile);
             volume.Value = settings.Volume;
             nagToggle.Checked = settings.Nag;
             nagFrom.Value = settings.NagFrom;
@@ -527,7 +528,6 @@ namespace MidnightManager
             settings.SoftFullScreen = loudAlert.Checks[SoftCoverAlert];
             settings.FullScreen = loudAlert.Checks[FullCoverAlert];
             settings.Sound = soundToggle.Checked;
-            settings.SoundId = Math.Max(0, sound.SelectedIndex);
             settings.Volume = volume.Value;
             settings.Nag = nagToggle.Checked;
             settings.NagFrom = nagFrom.Value;
@@ -734,30 +734,60 @@ namespace MidnightManager
 
         void PreviewSound() => Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
 
-        static void FillSounds(Dropdown box, bool withNone, string file)
+        void ShowSound(Dropdown box, bool withNone, int id, string file)
         {
             box.Items.Clear();
             if (withNone) box.Items.Add("None");
             box.Items.AddRange(Sounds.Names);
-            if (file.Length > 0) box.Items.Add(Sounds.Name(Settings.CustomSound, file));
+            box.Items.AddRange(settings.CustomSounds.Select(custom => Sounds.Name(Settings.CustomSound, custom)));
             box.Items.Add(ChooseFile);
+            box.SelectedIndex = (id == Settings.CustomSound ? Settings.SoundCount + settings.CustomSoundIndex(file) : id) + (withNone ? 1 : 0);
             box.Invalidate();
         }
 
-        /// <summary>
-        /// Handles a pick of "Choose file…", the last item. Returns false when the user cancels or picks a file that
-        /// does not play, after putting the dropdown back on <paramref name="current"/>.
-        /// </summary>
-        bool TakeSoundChoice(Dropdown box, bool withNone, ref string file, int current)
+        /// <summary>Both pickers list the same custom sounds, so a change to that list refills both.</summary>
+        void ShowSounds()
         {
-            if (box.SelectedIndex != box.Items.Count - 1) return true;
-            string picked = PickSoundFile();
-            if (picked != null) file = picked;
             loading = true;
-            FillSounds(box, withNone, file);
-            box.SelectedIndex = (picked != null ? Settings.CustomSound : current) + (withNone ? 1 : 0);
+            ShowSound(sound, false, settings.SoundId, settings.SoundFile);
+            int tier = tierTabs.Selected;
+            ShowSound(tierSound, true, settings.NagSounds[tier], settings.NagSoundFiles[tier]);
             loading = false;
-            return picked != null;
+        }
+
+        int CustomSoundAt(int index, bool withNone)
+        {
+            int custom = index - (withNone ? 1 : 0) - Settings.SoundCount;
+            return custom >= 0 && custom < settings.CustomSounds.Length ? custom : -1;
+        }
+
+        /// <summary>"Choose file…", the last item, adds a file to the custom sounds. Returns false when the user cancels or picks a file that does not play.</summary>
+        bool TakeSoundChoice(Dropdown box, bool withNone, ref int id, ref string file)
+        {
+            if (box.SelectedIndex == box.Items.Count - 1)
+            {
+                string picked = PickSoundFile();
+                if (picked != null)
+                {
+                    settings.AddCustomSound(picked);
+                    (id, file) = (Settings.CustomSound, picked);
+                }
+                ShowSounds();
+                return picked != null;
+            }
+            int custom = CustomSoundAt(box.SelectedIndex, withNone);
+            id = custom >= 0 ? Settings.CustomSound : box.SelectedIndex - (withNone ? 1 : 0);
+            file = custom >= 0 ? settings.CustomSounds[custom] : "";
+            return true;
+        }
+
+        void RemoveSound(int custom)
+        {
+            settings.RemoveCustomSound(settings.CustomSounds[custom]);
+            SaveSettings();
+            ShowSounds();
+            Apply();
+            ShowTonight(DateTime.Now);
         }
 
         string PickSoundFile()
@@ -870,8 +900,7 @@ namespace MidnightManager
             int tier = tierTabs.Selected;
             loading = true;
             tierAlert.Checks = TierAlerts.Select(alert => alert[tier]).ToArray();
-            FillSounds(tierSound, true, settings.NagSoundFiles[tier]);
-            tierSound.SelectedIndex = settings.NagSounds[tier] + 1;
+            ShowSound(tierSound, true, settings.NagSounds[tier], settings.NagSoundFiles[tier]);
             tierVolume.Value = settings.NagVolumes[tier];
             loading = false;
             Apply();
@@ -884,7 +913,6 @@ namespace MidnightManager
             OneCover(tierAlert.Checks, settings.NagSoftFullScreens[tier]);
             var alerts = TierAlerts;
             for (int alert = 0; alert < alerts.Length; alert++) alerts[alert][tier] = tierAlert.Checks[alert];
-            settings.NagSounds[tier] = tierSound.SelectedIndex - 1;
             settings.NagVolumes[tier] = tierVolume.Value;
             SaveSettings();
             Apply();

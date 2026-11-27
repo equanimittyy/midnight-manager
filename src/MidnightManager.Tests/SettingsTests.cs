@@ -13,6 +13,8 @@ public class SettingsTests
         original.NagVolumes[3] = 12;
         original.NagSounds[1] = Settings.CustomSound;
         original.NagSoundFiles[1] = @"C:\Sounds\bed, now.mp3";
+        original.AddCustomSound(@"C:\Sounds\bed, now.mp3");
+        original.AddCustomSound(@"D:\wake.wav");
         var copy = Settings.Parse(original.ToLines());
         Assert.Equal(original.ToLines(), copy.ToLines());
     }
@@ -79,6 +81,47 @@ public class SettingsTests
         var defaults = new Settings();
         Assert.Equal(defaults.SoundId, settings.SoundId);
         Assert.Equal(new[] { defaults.NagSounds[0], defaults.NagSounds[1], defaults.NagSounds[2], Settings.CustomSound }, settings.NagSounds);
+    }
+
+    [Fact]
+    public void PickerFilesFromOlderSettingsJoinTheCustomSoundsOnce()
+    {
+        var settings = Settings.Parse(new[] { @"SoundFile=C:\a.mp3", @"NagSoundFiles=,C:\\b.mp3,c:\\A.MP3," });
+        Assert.Equal(new[] { @"C:\a.mp3", @"C:\b.mp3" }, settings.CustomSounds);
+    }
+
+    [Fact]
+    public void EmptyCustomSoundsRoundTrip()
+    {
+        Assert.Empty(Settings.Parse(new Settings().ToLines()).CustomSounds);
+    }
+
+    [Fact]
+    public void AddingAKnownFileKeepsOneEntry()
+    {
+        var settings = new Settings();
+        settings.AddCustomSound(@"C:\a.mp3");
+        settings.AddCustomSound(@"c:\A.MP3");
+        Assert.Equal(new[] { @"C:\a.mp3" }, settings.CustomSounds);
+    }
+
+    [Fact]
+    public void RemovingACustomSoundGivesOnlyItsPickersTheirDefaultSound()
+    {
+        var settings = new Settings();
+        settings.AddCustomSound("a.mp3");
+        settings.AddCustomSound("b.mp3");
+        (settings.SoundId, settings.SoundFile) = (Settings.CustomSound, "a.mp3");
+        (settings.NagSounds[1], settings.NagSoundFiles[1]) = (Settings.CustomSound, "A.mp3");
+        (settings.NagSounds[2], settings.NagSoundFiles[2]) = (Settings.CustomSound, "b.mp3");
+
+        settings.RemoveCustomSound("a.mp3");
+
+        var defaults = new Settings();
+        Assert.Equal(new[] { "b.mp3" }, settings.CustomSounds);
+        Assert.Equal((defaults.SoundId, ""), (settings.SoundId, settings.SoundFile));
+        Assert.Equal((defaults.NagSounds[1], ""), (settings.NagSounds[1], settings.NagSoundFiles[1]));
+        Assert.Equal((Settings.CustomSound, "b.mp3"), (settings.NagSounds[2], settings.NagSoundFiles[2]));
     }
 
     [Fact]

@@ -80,7 +80,9 @@ While a full-screen app, such as a game or a full-screen video, is in front, the
 
 ## Sounds
 
-Each sound choice, for quiet hours and for each nag tier, offers the six built-in sounds and the user's own file. "Choose file…" at the end of the list opens a file picker. The picker rejects a file that Windows cannot play.
+Each sound choice, for quiet hours and for each nag tier, offers the six built-in sounds and the user's own files. "Choose file…" at the end of the list opens a file picker. The picker rejects a file that Windows cannot play.
+
+The user's own files are one shared list, so a file added in one sound choice shows in every sound choice. Each of these files has a remove button (×) at the right of its row. Removing a file takes it off every list, but the file stays on the disk. A sound choice that played the removed file gets its default sound back.
 
 | | Built-in sounds | The user's own file |
 |---|---|---|
@@ -99,7 +101,7 @@ The "Reset all to default" button, at the right end of the tab row, asks the use
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 
-`SoundId` and `NagSounds` use the index `Settings.CustomSound` (6) for the user's own file, and `SoundFile` and `NagSoundFiles` hold its path. A custom index with no path gets the default sound.
+`CustomSounds` holds the paths of the user's own files. It is a comma-separated list like the per-tier lists, but it can have any number of values. `SoundId` and `NagSounds` use the index `Settings.CustomSound` (6) for one of these files, and `SoundFile` and `NagSoundFiles` hold its path. A custom index with no path gets the default sound. When the settings load, every path in `SoundFile` and `NagSoundFiles` joins `CustomSounds`, so settings saved before the shared list existed keep their files. Paths that differ only in letter case are the same file.
 
 The selected microphone is stored by its name. If that microphone is not connected, the app uses the Windows default microphone but keeps the saved name. When the microphone is connected again, the app uses it again.
 

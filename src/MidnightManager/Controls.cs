@@ -533,6 +533,9 @@ namespace MidnightManager
         public event EventHandler Changed;
         /// <summary>Raised before the list opens, so the owner can refresh <see cref="Items"/>.</summary>
         public event EventHandler Opening;
+        public event Action<int> Removed;
+        /// <summary>When set, each item it returns true for has a remove button.</summary>
+        public Func<int, bool> CanRemove;
 
         public Dropdown() { Cursor = Cursors.Hand; }
 
@@ -569,7 +572,7 @@ namespace MidnightManager
 
             // Not a ContextMenuStrip: it sizes rows to the longest text, so a menu stretched to this width
             // leaves a dead strip to the right of short items.
-            var list = new DropdownList(Items, selected, checks, Font) { Width = Width - 2 };
+            var list = new DropdownList(Items, selected, checks, CanRemove, Font) { Width = Width - 2 };
             var host = new ToolStripControlHost(list) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty, Size = list.Size };
             var popup = new ToolStripDropDown { Renderer = new DarkMenuRenderer(), Padding = new Padding(1) };
             popup.Items.Add(host);
@@ -585,6 +588,11 @@ namespace MidnightManager
                 }
                 popup.Close();
                 SelectedIndex = index;
+            };
+            list.Removed += index =>
+            {
+                popup.Close();
+                Removed?.Invoke(index);
             };
             popup.Closed += (s, a) => BeginInvoke(new Action(popup.Dispose));
             popup.Show(this, new Point(0, Height + 4));
@@ -628,15 +636,17 @@ namespace MidnightManager
     {
         readonly int selected;
         readonly bool[] checks;
+        readonly Func<int, bool> canRemove;
         readonly Font bold;
         int hot = -1;
 
-        public event Action<int> Picked;
+        public event Action<int> Picked, Removed;
 
-        public DropdownList(IEnumerable<string> items, int selected, bool[] checks, Font font)
+        public DropdownList(IEnumerable<string> items, int selected, bool[] checks, Func<int, bool> canRemove, Font font)
         {
             this.selected = selected;
             this.checks = checks;
+            this.canRemove = canRemove;
             Font = font;
             bold = new Font(font, FontStyle.Bold);
             BorderStyle = BorderStyle.None;
@@ -663,6 +673,12 @@ namespace MidnightManager
                 DrawCheckBox(e.Graphics, new Rectangle(text.X, text.Y + (text.Height - box) / 2, box, box), current);
                 text.X += indent;
                 text.Width -= indent;
+            }
+            if (Removable(e.Index))
+            {
+                var remove = RemoveArea(e.Bounds);
+                text.Width = remove.X - text.X;
+                DrawCross(e.Graphics, remove, e.Index == hot ? Theme.Text : Theme.Muted);
             }
             TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], current ? bold : Font, text, current ? Theme.Accent : Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -695,6 +711,21 @@ namespace MidnightManager
             }
         }
 
+        static void DrawCross(Graphics g, Rectangle area, Color color)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = area.Height * 0.14f, cx = area.X + area.Width / 2f, cy = area.Y + area.Height / 2f;
+            using (var pen = new Pen(color, Math.Max(1.5f, area.Height * 0.06f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
+                g.DrawLine(pen, cx - s, cy + s, cx + s, cy - s);
+            }
+        }
+
+        bool Removable(int index) => canRemove != null && canRemove(index);
+
+        static Rectangle RemoveArea(Rectangle row) => new Rectangle(row.Right - row.Height, row.Y, row.Height, row.Height);
+
         void SetHot(int index)
         {
             if (index == hot) return;
@@ -719,7 +750,9 @@ namespace MidnightManager
         {
             base.OnMouseClick(e);
             int index = IndexFromPoint(e.Location);
-            if (index >= 0) Picked?.Invoke(index);
+            if (index < 0) return;
+            if (Removable(index) && RemoveArea(GetItemRectangle(index)).Contains(e.Location)) Removed?.Invoke(index);
+            else Picked?.Invoke(index);
         }
 
         protected override void Dispose(bool disposing)
