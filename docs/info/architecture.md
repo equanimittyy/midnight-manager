@@ -87,4 +87,8 @@ The installer is per user and needs no admin rights. It installs to `%LOCALAPPDA
 
 The version comes from `<Version>` in `src/Directory.Build.props`. The installer reads it from the built `.exe`.
 
-The window icon and the tray icons are drawn at run time by `MoonGlyph`. The `.exe` icon and the installer icon come from `app.ico`. To change the mark, change the proportions in both `MoonGlyph.cs` and `src/tools/make_icon.py`, then run `python3 src/tools/make_icon.py`.
+The tray icons and the in-app mark are drawn at run time by `MoonGlyph`. The `.exe` icon, the window icon, and the installer icon come from `app.ico`. To change the mark, change the shapes and colours in both `MoonGlyph.cs` and `src/tools/make_icon.py`, then run `python3 src/tools/make_icon.py`.
+
+The tray icon shows the app state by the colour of the M: soft gold when normal, orange for a loudness warning, red for an alert, and grey when no feature is active. The tile and the moon do not change.
+
+The M is the outline of the Cinzel Bold "M" glyph, copied into both files as points. Windows does not include Cinzel, so the app does not use the font itself. Cinzel uses the SIL Open Font License, which permits its use in a logo.

@@ -101,7 +101,7 @@ namespace MidnightManager
             float h = Height, size = h * 0.54f;
             var icon = new RectangleF(h * 0.24f, (h - size) / 2, size, size);
             using (var tile = new SolidBrush(Color.FromArgb(50, Color.White)))
-                MoonGlyph.Paint(g, icon, tile);
+                MoonGlyph.Paint(g, icon, tile, MoonGlyph.Gold);
 
             int x = (int)(icon.Right + h * 0.2f);
             TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, 0, Width - x, (int)(h * 0.58f)), Color.White,

@@ -72,8 +72,8 @@ namespace MidnightManager
         {
             var g = Begin(e);
             var area = new RectangleF(0, 0, Width - 1, Height - 1);
-            using (var tile = new LinearGradientBrush(area, Theme.Indigo, Theme.Violet, 45f))
-                MoonGlyph.Paint(g, area, tile);
+            using (var tile = new SolidBrush(MoonGlyph.Tile))
+                MoonGlyph.Paint(g, area, tile, MoonGlyph.Gold);
         }
     }
 

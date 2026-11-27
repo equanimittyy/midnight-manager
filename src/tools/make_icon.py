@@ -1,10 +1,11 @@
-"""Writes MidnightManager/app.ico: the crescent-on-gradient mark that MoonGlyph.cs draws at run time.
+"""Writes MidnightManager/app.ico: the crescent-and-M mark that MoonGlyph.cs draws at run time.
 
-The proportions below must match MoonGlyph.cs. Pure standard library, so it runs anywhere Python 3 does:
+The shapes and colours below must match MoonGlyph.cs. Pure standard library, so it runs anywhere Python 3 does:
 
     python3 src/tools/make_icon.py
 """
 
+import math
 import struct
 import zlib
 from pathlib import Path
@@ -12,48 +13,93 @@ from pathlib import Path
 CORNER = 0.26
 MOON = (0.47, 0.53, 0.28)
 BITE = (0.60, 0.40, 0.24)
-INDIGO = (99, 102, 241)
-VIOLET = (168, 85, 247)
+GAP = 0.02
+TILE = (27, 31, 34)
+MOON_COLOUR = (222, 240, 251)
+LETTER_COLOUR = (234, 196, 108)
 SIZES = (16, 24, 32, 48, 256)
-SAMPLES = 4
+CURVE_STEPS = 8
+
+# Cinzel Bold "M" (SIL Open Font License) in tile units: a start point, then (x, y) lines and (cx, cy, x, y) quadratic curves.
+LETTER = [
+    (0.3460, 0.3500), (0.3504, 0.3500), (0.5029, 0.6001), (0.6486, 0.3500),
+    (0.6530, 0.3500), (0.6947, 0.6644), (0.6972, 0.6791, 0.7075, 0.6872), (0.7178, 0.6953, 0.7305, 0.6953),
+    (0.7384, 0.6953), (0.7384, 0.7002), (0.5912, 0.7002), (0.5912, 0.6958),
+    (0.5986, 0.6958), (0.6064, 0.6958, 0.6121, 0.6892), (0.6177, 0.6825, 0.6177, 0.6747), (0.6177, 0.6727),
+    (0.5986, 0.4971), (0.5069, 0.6560), (0.5022, 0.6646), (0.4975, 0.6732, 0.4926, 0.6857),
+    (0.4877, 0.6982, 0.4877, 0.7100), (0.4828, 0.7100), (0.3568, 0.4981), (0.3377, 0.6722),
+    (0.3377, 0.6747), (0.3377, 0.6825, 0.3431, 0.6892), (0.3484, 0.6958, 0.3568, 0.6958), (0.3646, 0.6958),
+    (0.3646, 0.7002), (0.2616, 0.7002), (0.2616, 0.6953), (0.2656, 0.6953),
+    (0.2695, 0.6953), (0.2827, 0.6953, 0.2930, 0.6872), (0.3033, 0.6791, 0.3053, 0.6644), (0.3460, 0.3500),
+]
 
 
-def inside_rounded(x, y, size):
-    r = CORNER * size
-    cx = min(max(x, r), size - r)
-    cy = min(max(y, r), size - r)
-    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+def letter_edges():
+    points = [LETTER[0]]
+    for step in LETTER[1:]:
+        if len(step) == 2:
+            points.append(step)
+            continue
+        (ax, ay), (cx, cy, bx, by) = points[-1], step
+        for k in range(1, CURVE_STEPS + 1):
+            t = k / CURVE_STEPS
+            points.append(((1 - t) ** 2 * ax + 2 * (1 - t) * t * cx + t * t * bx, (1 - t) ** 2 * ay + 2 * (1 - t) * t * cy + t * t * by))
+    return list(zip(points, points[1:]))
 
 
-def inside_circle(x, y, size, circle):
-    cx, cy, r = (v * size for v in circle)
-    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+def sd_tile(x, y):
+    r = CORNER
+    qx, qy = abs(x - 0.5) - (0.5 - r), abs(y - 0.5) - (0.5 - r)
+    return math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+
+
+def sd_crescent(x, y):
+    moon = math.hypot(x - MOON[0], y - MOON[1]) - MOON[2]
+    bite = math.hypot(x - BITE[0], y - BITE[1]) - BITE[2]
+    return max(moon, -bite)
+
+
+def sd_letter(x, y, edges):
+    """Signed distance to the outline; the sign comes from the non-zero winding rule, as TrueType fills."""
+    d, winding = math.inf, 0
+    for (ax, ay), (bx, by) in edges:
+        vx, vy, wx, wy = bx - ax, by - ay, x - ax, y - ay
+        t = min(max((wx * vx + wy * vy) / (vx * vx + vy * vy), 0), 1)
+        d = min(d, math.hypot(wx - vx * t, wy - vy * t))
+        cross = vx * wy - vy * wx
+        if ay <= y < by and cross > 0:
+            winding += 1
+        elif by <= y < ay and cross < 0:
+            winding -= 1
+    return -d if winding else d
+
+
+def coverage(distance, pixel):
+    return min(max(0.5 - distance / pixel, 0), 1)
+
+
+def mix(a, b, t):
+    return [x + (y - x) * t for x, y in zip(a, b)]
 
 
 def render(size):
     """Returns rows of straight-alpha RGBA pixels, top row first."""
+    edges = letter_edges()
+    pixel = 1 / size
     rows = []
-    step = 1 / SAMPLES
     for py in range(size):
+        y = (py + 0.5) * pixel
         row = []
         for px in range(size):
-            tile = moon = 0
-            for sy in range(SAMPLES):
-                for sx in range(SAMPLES):
-                    x, y = px + (sx + 0.5) * step, py + (sy + 0.5) * step
-                    if inside_rounded(x, y, size):
-                        tile += 1
-                        if inside_circle(x, y, size, MOON) and not inside_circle(x, y, size, BITE):
-                            moon += 1
-            total = SAMPLES * SAMPLES
+            x = (px + 0.5) * pixel
+            tile = coverage(sd_tile(x, y), pixel)
             if tile == 0:
                 row.append((0, 0, 0, 0))
                 continue
-            t = (px + py) / (2 * size)
-            base = [a + (b - a) * t for a, b in zip(INDIGO, VIOLET)]
-            white = moon / tile
-            rgb = [round(c + (255 - c) * white) for c in base]
-            row.append((*rgb, round(255 * tile / total)))
+            letter = sd_letter(x, y, edges)
+            moon = coverage(max(sd_crescent(x, y), GAP - letter), pixel)
+            rgb = mix(mix(TILE, MOON_COLOUR, moon), LETTER_COLOUR, coverage(letter, pixel))
+            row.append((*(round(c) for c in rgb), round(255 * tile)))
         rows.append(row)
     return rows
 

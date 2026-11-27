@@ -59,10 +59,10 @@ namespace MidnightManager
         public MainForm()
         {
             int trayIconSize = SystemInformation.SmallIconSize.Width;
-            trayNormal = MoonGlyph.MakeIcon(trayIconSize, Theme.Indigo, Theme.Violet);
-            trayWarn = MoonGlyph.MakeIcon(trayIconSize, Theme.Amber, Theme.Orange);
-            trayAlert = MoonGlyph.MakeIcon(trayIconSize, Theme.Red, Theme.Red);
-            trayIdle = MoonGlyph.MakeIcon(trayIconSize, Theme.Dim, Theme.Muted);
+            trayNormal = MoonGlyph.MakeIcon(trayIconSize, MoonGlyph.Gold);
+            trayWarn = MoonGlyph.MakeIcon(trayIconSize, Theme.Orange);
+            trayAlert = MoonGlyph.MakeIcon(trayIconSize, Theme.Red);
+            trayIdle = MoonGlyph.MakeIcon(trayIconSize, Theme.Muted);
 
             BuildWindow();
             BuildTray();
