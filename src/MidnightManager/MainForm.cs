@@ -574,7 +574,7 @@ namespace MidnightManager
             detector.Threshold = settings.Threshold;
             detector.AlertAfterSeconds = settings.AlertAfterSeconds;
             detector.PauseSeconds = settings.AlertPauseSeconds;
-            detector.AlertLengthSeconds = AlertLength().TotalSeconds;
+            detector.AlertLengthSeconds = AlertLength(settings.Banner).TotalSeconds;
             nagger.BedtimeMinute = settings.NagFrom;
             nagger.StopMinute = settings.NagTo;
             nagger.RampLength = TimeSpan.FromMinutes(settings.NagRampMinutes);
@@ -695,12 +695,14 @@ namespace MidnightManager
         void Alert()
         {
             lastAlert = DateTime.Now;
+            bool bannerInstead = settings.FullScreen && FullScreenApp.Running;
+            detector.AlertLengthSeconds = AlertLength(settings.Banner || bannerInstead).TotalSeconds;
             if (settings.Notification)
                 tray.ShowBalloonTip(4000, LoudTitle(NotificationAlert, settings.NotificationTitle), LoudBody(NotificationAlert, settings.NotificationBody), ToolTipIcon.Warning);
             if (settings.SoftFullScreen) ShowSoftCover(LoudTitle(SoftCoverAlert, settings.SoftFullScreenTitle), LoudBody(SoftCoverAlert, settings.SoftFullScreenBody));
-            if (settings.FullScreen) ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody));
+            if (settings.FullScreen && !bannerInstead) ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
-            if (settings.Banner) FlashLoudBanner();
+            if (settings.Banner || bannerInstead) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
         }
 
@@ -711,10 +713,10 @@ namespace MidnightManager
 
         static string LoudBody(int alert, string custom) => OrBuiltIn(custom, LoudDefaults[alert].Body);
 
-        TimeSpan AlertLength()
+        TimeSpan AlertLength(bool banner)
         {
             var length = TimeSpan.Zero;
-            if (settings.Banner) length = AlertBanner.Length(LoudBannerHold);
+            if (banner) length = AlertBanner.Length(LoudBannerHold);
             var soundLength = settings.Sound ? Sounds.Length(settings.SoundId, settings.SoundFile) : TimeSpan.Zero;
             if (soundLength > length) length = soundLength;
             if (settings.Notification && NotificationLength > length) length = NotificationLength;
@@ -773,15 +775,16 @@ namespace MidnightManager
         void Nag(NagTier tier, DateTime now)
         {
             int index = (int)tier;
+            bool bannerInstead = settings.NagFullScreens[index] && FullScreenApp.Running;
             if (settings.NagNotifications[index])
                 tray.ShowBalloonTip(8000, NagTitle(tier, NotificationAlert, settings.NagNotificationTitles), NagBody(tier, NotificationAlert, settings.NagNotificationBodies),
                     tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
             if (settings.NagSoftFullScreens[index])
                 ShowSoftCover(NagTitle(tier, SoftCoverAlert, settings.NagSoftFullScreenTitles), NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies));
-            if (settings.NagFullScreens[index])
+            if (settings.NagFullScreens[index] && !bannerInstead)
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
-            if (settings.NagBanners[index]) FlashNagBanner(tier);
+            if (settings.NagBanners[index] || bannerInstead) FlashNagBanner(tier);
 
             int sound = settings.NagSounds[index];
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
