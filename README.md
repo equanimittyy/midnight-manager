@@ -13,6 +13,19 @@ The app ships as an Inno Setup installer for Windows 10 and 11. It installs per 
 
 ## Development
 
-The stack is C# WinForms on .NET Framework 4.8.
+The stack is C# WinForms on .NET Framework 4.8. All code is in `src/`. For the code layout and how each feature works, see [docs/info/architecture.md](docs/info/architecture.md).
 
-The dev container (`.devcontainer/`) has the .NET SDK for compile checks only. WinForms apps and the Inno Setup compiler run only on Windows, so you run the app and build the installer on Windows.
+The dev container (`.devcontainer/`) has the .NET SDK for compile checks and the Core tests:
+
+```sh
+dotnet test src/MidnightManager.Tests
+dotnet build src/MidnightManager.sln
+```
+
+WinForms apps and the Inno Setup compiler run only on Windows, so you run the app and build the installer on Windows. With the .NET SDK and Inno Setup 6 installed, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File src\build.ps1
+```
+
+The installer is written to `src\installer\Output\`.

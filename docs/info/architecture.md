@@ -1,0 +1,90 @@
+# Architecture
+
+Midnight Manager is one tray process with two independent features: quiet hours and bedtime nagging. This document describes how the code is split, how each feature decides when to act, and how the app is built and installed.
+
+## Layout
+
+All code is in `src/`.
+
+| Path | Role |
+|---|---|
+| `src/MidnightManager.Core/` | The pure logic: time windows, loudness, alert timing, nag escalation, settings. It targets `netstandard2.0`, so the app and the tests can both use it. It has no Windows dependencies. |
+| `src/MidnightManager/` | The WinForms app (`net48`): the window, the tray icon, the microphone, sounds, the banner, and the full-screen nag. |
+| `src/MidnightManager.Tests/` | xUnit tests for the Core library. They target `net10.0`, so they run in the Linux dev container. |
+| `src/installer/MidnightManager.iss` | The Inno Setup script. |
+| `src/build.ps1` | The Windows build: it runs the tests, compiles the Release app, and builds the installer. |
+| `src/tools/make_icon.py` | Writes `src/MidnightManager/app.ico`. |
+
+The design reference for the window and the quiet-hours behavior is [QuietGuard](https://github.com/Lennyyydev/QuietGuard). That project has no license, so Midnight Manager reuses its ideas only, never its code or assets.
+
+## Quiet hours
+
+The microphone path has four steps:
+
+1. `MicMeter` captures 16 kHz mono audio through the `waveIn` API in 100 ms buffers. It runs on its own thread. It turns each buffer into one level and then reuses the buffer, so no audio is kept.
+2. `Loudness.Level` removes the DC offset and maps the RMS level from −60 dBFS to 0 dBFS onto a 0 to 100 scale.
+3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires when the bucket is full and the pause since the last alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
+4. `MainForm.Alert` shows the banner, plays the sound, or shows a Windows notification, as the user selected.
+
+The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
+
+When Windows privacy settings block desktop apps from the microphone, capture still opens but every sample is zero. After 3 seconds of such flat buffers, the live level shows "No signal" and a hint that names the mute switch and the privacy setting. This is only a hint, not a failure: a virtual microphone with a noise gate can also send flat buffers in a quiet room, so capture continues.
+
+## Bedtime nagging
+
+`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The decision uses only the clock.
+
+- **Intensity** goes linearly from 0 at bedtime to 1 at "full force". The user sets the time from bedtime to full force (30 minutes to 8 hours, 3 hours by default).
+- **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
+- **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
+
+With the default schedule (bedtime 23:00, full force after 3 hours), the tiers are as follows:
+
+| Tier | Starts | Gap at start | What the user gets |
+|---|---|---|---|
+| Gentle | 23:00 | 30 min | A Windows notification. |
+| Firm | 00:00 | 14 min | A 6-second banner and a chime at half volume. |
+| Harsh | 01:00 | 6 min | A 10-second banner and beeps at 80 % volume. |
+| Relentless | 02:00 | 3 min | A full-screen cover and a siren at full volume. |
+
+Nags stop at the "stop nagging" time (06:00 by default). The messages get harsher with each tier and show the current time (`NagMessages`).
+
+These rules protect the user and the people near them:
+
+- **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to a siren.
+- **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
+- **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
+
+## Settings
+
+The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
+
+The selected microphone is stored by its name. If that microphone is not connected, the app uses the Windows default microphone but keeps the saved name. When the microphone is connected again, the app uses it again.
+
+## Process and startup
+
+- **One instance.** `Program` holds the `MidnightManager.Running` mutex. A second launch, for example from the Start Menu, signals the `MidnightManager.Show` event and exits. The running instance then opens its window.
+- **Tray life.** Closing the window hides it. The app quits only from the tray menu, at sign-out, or at shutdown.
+- **Autostart.** The app uses the per-user `Run` registry value `Midnight Manager`, with the command `"<path>\MidnightManager.exe" /background`. The `/background` switch starts the app with the window hidden.
+
+## Installer
+
+The installer is per user and needs no admin rights. It installs to `%LOCALAPPDATA%\Programs\Midnight Manager`, adds a Start Menu entry, and registers an uninstaller.
+
+- Setup stops with a message if .NET Framework 4.8 is missing. Windows 10 includes it only from version 1903.
+- The "Start when I sign in" task is selected by default. It writes the same `Run` value as the app's "Start with Windows" switch. Setup offers the task only on a fresh install, so an upgrade keeps the choice that the user made in the app.
+- The uninstaller always deletes the `Run` value, because the app's switch can write it even when the task was not selected.
+- `AppMutex` uses the app's mutex name. Setup and the uninstaller therefore ask the user to quit the running app before they replace or delete files.
+- The `AppId` GUID in the script must never change. Windows uses it to match upgrades and the uninstaller to this app.
+
+## Build and test
+
+| Where | Command | What it does |
+|---|---|---|
+| Dev container | `dotnet test src/MidnightManager.Tests` | Runs the Core tests. |
+| Dev container | `dotnet build src/MidnightManager.sln` | Compiles all projects, including the `net48` app, as a compile check. |
+| Windows | `powershell -ExecutionPolicy Bypass -File src\build.ps1` | Runs the tests, builds the Release app, and writes `src\installer\Output\MidnightManagerSetup-<version>.exe`. It needs the .NET SDK and Inno Setup 6. |
+
+The version comes from `<Version>` in `src/Directory.Build.props`. The installer reads it from the built `.exe`.
+
+The window icon and the tray icons are drawn at run time by `MoonGlyph`. The `.exe` icon and the installer icon come from `app.ico`. To change the mark, change the proportions in both `MoonGlyph.cs` and `src/tools/make_icon.py`, then run `python3 src/tools/make_icon.py`.
