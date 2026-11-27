@@ -13,7 +13,6 @@ namespace MidnightManager.Core
     /// </summary>
     public sealed class Settings
     {
-        /// <summary>The app synthesizes this many alert sounds; SoundId indexes them.</summary>
         public const int SoundCount = 6;
         public const int NoSound = -1;
         public const string DefaultBannerColor = "#B0343C";
@@ -33,16 +32,16 @@ namespace MidnightManager.Core
         public string BannerBody = "";
         public bool Notification = false;
         public bool Sound = true;
-        public int SoundId = 0;
+        public int SoundId = 2;
         public int Volume = 60;
 
         public bool Nag = true;
         public int NagFrom = 23 * 60;
         public int NagTo = 6 * 60;
         public int NagRampMinutes = 180;
-        // One entry per NagTier, Gentle first. The sounds index the app's list: Chime, Pulse, Siren.
+        // One entry per NagTier, Gentle first. The sounds index the app's list: Ding, Phone, Alarm.
         public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
-        public int[] NagSounds = { NoSound, 0, 3, 4 };
+        public int[] NagSounds = { NoSound, 0, 4, 5 };
         public int[] NagVolumes = { 30, 35, 55, 75 };
         public string[] NagBannerColors = (string[])DefaultNagBannerColors.Clone();
         public string[] NagTitles = { "", "", "", "" };

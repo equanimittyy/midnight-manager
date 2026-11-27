@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="third_party_notices.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="sounds\*.wav" LogicalName="sounds/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MidnightManager.Core\MidnightManager.Core.csproj" />

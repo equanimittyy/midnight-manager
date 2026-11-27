@@ -49,15 +49,15 @@ With the default schedule (bedtime 23:00, full force after 3 hours) and the defa
 | Tier | Starts | Gap at start | Alert | Sound |
 |---|---|---|---|---|
 | Gentle | 23:00 | 30 min | Notification | None |
-| Firm | 00:00 | 14 min | Banner (6 s) | Chime at 35 % |
-| Harsh | 01:00 | 6 min | Banner (8 s) | Pulse at 55 % |
-| Relentless | 02:00 | 3 min | Full screen | Siren at 75 % |
+| Firm | 00:00 | 14 min | Banner (6 s) | Ding at 35 % |
+| Harsh | 01:00 | 6 min | Banner (8 s) | Phone at 55 % |
+| Relentless | 02:00 | 3 min | Full screen | Alarm at 75 % |
 
 Nags stop at the "stop nagging" time (06:00 by default). Each tier has one built-in title and message (`NagMessages`). They get harsher with each tier, and the message shows the current time.
 
 These rules protect the user and the people near them:
 
-- **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to a siren.
+- **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
 
@@ -76,8 +76,11 @@ The selected microphone is stored by its name. If that microphone is not connect
 | Lucide icon `palette`, the colour buttons | ISC | `PaletteButton` in `src/MidnightManager/Controls.cs` |
 | Lucide icon `type`, the text buttons | ISC, and MIT because it comes from Feather | `TextButton` in `src/MidnightManager/Controls.cs` |
 | Cinzel Bold "M", in the app mark | SIL Open Font License | `MoonGlyph.cs` and `src/tools/make_icon.py` |
+| The six alert sounds, from SFX Kit by Wyzowl | CC0 1.0 | `src/MidnightManager/sounds/`, embedded in the `.exe` |
 
-The ISC and MIT licenses require their notices in every copy. `src/MidnightManager/third_party_notices.txt` holds it. The build copies that file next to the `.exe`, and the installer installs it. Add the notice for any new third-party material to that file.
+The ISC and MIT licenses require their notices in every copy. `src/MidnightManager/third_party_notices.txt` holds it. The build copies that file next to the `.exe`, and the installer installs it. CC0 needs no notice, but the file still names the source of the sounds. Add the notice for any new third-party material to that file.
+
+The sound files are not byte-identical to SFX Kit. Each one was converted from 24-bit to 16-bit mono PCM and normalized to a peak of -1 dBFS, so one volume setting gives every sound a similar loudness. `Sounds` reads the samples to apply the volume, and it reads only 16-bit PCM.
 
 ## Process and startup
 

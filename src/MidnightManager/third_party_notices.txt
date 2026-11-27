@@ -43,3 +43,21 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------
+Alert sounds: "SFX Kit" by Wyzowl (https://github.com/wyzowl/sfx-kit)
+------------------------------------------------------------------------
+
+The six alert sounds come from SFX Kit 1.0.0. SFX Kit is dedicated to the
+public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). No notice is
+required.
+
+  Ding      tone-ding-mid.wav
+  Doorbell  props-doorbell.wav
+  Alert     notification-alert-clear.wav
+  Timer     time-timer.wav
+  Phone     phone-ring-classic.wav
+  Alarm     time-alarm.wav
+
+The files were converted to 16-bit mono and normalized in loudness.
