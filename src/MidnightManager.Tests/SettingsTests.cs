@@ -8,7 +8,7 @@ public class SettingsTests
     public void RoundTripsEveryField()
     {
         var original = new Settings { Device = "USB Mic", Threshold = 42, Notification = true, NagFrom = 22 * 60 + 30 };
-        original.NagAlerts[2] = NagAlert.FullScreen;
+        original.NagFullScreens[2] = true;
         original.NagSounds[0] = 5;
         original.NagVolumes[3] = 12;
         original.NagSounds[1] = Settings.CustomSound;
@@ -47,7 +47,9 @@ public class SettingsTests
     public void TierListsAreReadableAndCoverEveryTier()
     {
         var lines = new Settings().ToLines().ToList();
-        Assert.Contains("NagAlerts=Notification,Banner,Banner,FullScreen", lines);
+        Assert.Contains("NagNotifications=True,False,False,False", lines);
+        Assert.Contains("NagBanners=False,True,True,False", lines);
+        Assert.Contains("NagFullScreens=False,False,False,True", lines);
         Assert.Equal(System.Enum.GetValues(typeof(NagTier)).Length, new Settings().NagVolumes.Length);
     }
 
@@ -55,7 +57,7 @@ public class SettingsTests
     [InlineData("NagVolumes=10,20,30")]
     [InlineData("NagVolumes=10,20,30,40,50")]
     [InlineData("NagVolumes=10,loud,30,40")]
-    [InlineData("NagAlerts=Banner,Banner,Popup,Banner")]
+    [InlineData("NagBanners=True,True,maybe,True")]
     public void TierListWithWrongLengthOrBadValueKeepsDefaults(string line)
     {
         Assert.Equal(new Settings().ToLines(), Settings.Parse(new[] { line }).ToLines());

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using MidnightManager.Core;
 
@@ -22,7 +23,7 @@ namespace MidnightManager
         const string FlatHint = "The microphone sends pure silence. Is it muted, or blocked under Settings > Privacy & security > Microphone?";
         const string DefaultMicrophone = "Windows default microphone";
         const string LoudTitle = "Too loud", LoudBody = "Keep it down a little. People may be asleep.";
-        static readonly string[] AlertNames = { "None", "Notification", "Banner", "Full screen" };
+        static readonly string[] AlertNames = { "Notification", "Banner", "Full screen" };
         const string ChooseFile = "Choose file…";
 
         readonly Settings settings = LoadSettings();
@@ -555,8 +556,8 @@ namespace MidnightManager
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
-            tierBannerColor.Visible = settings.NagAlerts[tier] == NagAlert.Banner;
-            tierText.Visible = settings.NagAlerts[tier] != NagAlert.None;
+            tierBannerColor.Visible = settings.NagBanners[tier];
+            tierText.Visible = TierAlerts.Any(alert => alert[tier]);
             tierBannerColor.Color = ColorTranslator.FromHtml(settings.NagBannerColors[tier]);
 
             rampStart.Text = TimeWindow.Format(settings.NagFrom) + " bedtime";
@@ -731,19 +732,15 @@ namespace MidnightManager
             string title = OrBuiltIn(settings.NagTitles[index], NagMessages.Title(tier));
             string body = OrBuiltIn(settings.NagBodies[index], NagMessages.Body(tier));
 
-            switch (settings.NagAlerts[index])
+            if (settings.NagNotifications[index])
+                tray.ShowBalloonTip(8000, title, body, tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            if (settings.NagFullScreens[index])
             {
-                case NagAlert.Notification:
-                    tray.ShowBalloonTip(8000, title, body, tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
-                    break;
-                case NagAlert.Banner:
-                    FlashNagBanner(tier, title, body);
-                    break;
-                case NagAlert.FullScreen:
-                    if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-                    overlay.Present(title, body);
-                    break;
+                if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
+                overlay.Present(title, body);
             }
+            // After the cover, because the window shown last goes on top of the other always-on-top windows.
+            if (settings.NagBanners[index]) FlashNagBanner(tier, title, body);
 
             int sound = settings.NagSounds[index];
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
@@ -769,7 +766,7 @@ namespace MidnightManager
             settings.NagBodies[(int)tier] = body;
             SaveSettings();
             Apply();
-            if (settings.NagAlerts[(int)tier] == NagAlert.Banner) PreviewTierBanner(tier);
+            if (settings.NagBanners[(int)tier]) PreviewTierBanner(tier);
         }
 
         void PreviewTierBanner(NagTier tier) => FlashNagBanner(tier,
@@ -792,7 +789,7 @@ namespace MidnightManager
         {
             int tier = tierTabs.Selected;
             loading = true;
-            tierAlert.SelectedIndex = (int)settings.NagAlerts[tier];
+            tierAlert.Checks = TierAlerts.Select(alert => alert[tier]).ToArray();
             FillSounds(tierSound, true, settings.NagSoundFiles[tier]);
             tierSound.SelectedIndex = settings.NagSounds[tier] + 1;
             tierVolume.Value = settings.NagVolumes[tier];
@@ -804,7 +801,8 @@ namespace MidnightManager
         {
             if (loading) return;
             int tier = tierTabs.Selected;
-            settings.NagAlerts[tier] = (NagAlert)Math.Max(0, tierAlert.SelectedIndex);
+            var alerts = TierAlerts;
+            for (int alert = 0; alert < alerts.Length; alert++) alerts[alert][tier] = tierAlert.Checks[alert];
             settings.NagSounds[tier] = tierSound.SelectedIndex - 1;
             settings.NagVolumes[tier] = tierVolume.Value;
             SaveSettings();
@@ -819,13 +817,16 @@ namespace MidnightManager
                 Sounds.Play(settings.NagSounds[tier], settings.NagSoundFiles[tier], settings.NagVolumes[tier] / 100.0);
         }
 
+        /// <summary>The per-tier on/off lists, in <see cref="AlertNames"/> order.</summary>
+        bool[][] TierAlerts => new[] { settings.NagNotifications, settings.NagBanners, settings.NagFullScreens };
+
         string Describe(NagTier tier)
         {
-            var alert = settings.NagAlerts[(int)tier];
+            var alerts = TierAlerts;
+            var parts = AlertNames.Where((name, alert) => alerts[alert][(int)tier]).ToList();
             int sound = settings.NagSounds[(int)tier];
-            string what = alert == NagAlert.None ? "" : AlertNames[(int)alert];
-            if (sound != Settings.NoSound) what += (what.Length > 0 ? " + " : "") + Sounds.Name(sound, settings.NagSoundFiles[(int)tier]);
-            return what.Length > 0 ? what : "Nothing";
+            if (sound != Settings.NoSound) parts.Add(Sounds.Name(sound, settings.NagSoundFiles[(int)tier]));
+            return parts.Count > 0 ? string.Join(" + ", parts) : "Nothing";
         }
 
         void ShowTonight(DateTime now)

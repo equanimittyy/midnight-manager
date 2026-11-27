@@ -528,12 +528,24 @@ namespace MidnightManager
     {
         public readonly List<string> Items = new List<string>();
         int selected = -1;
+        bool[] checks;
 
         public event EventHandler Changed;
         /// <summary>Raised before the list opens, so the owner can refresh <see cref="Items"/>.</summary>
         public event EventHandler Opening;
 
         public Dropdown() { Cursor = Cursors.Hand; }
+
+        /// <summary>When set, each item is a check box with this state, and a click ticks or clears it without closing the list.</summary>
+        public bool[] Checks
+        {
+            get => checks;
+            set
+            {
+                checks = value;
+                Invalidate();
+            }
+        }
 
         public int SelectedIndex
         {
@@ -557,12 +569,20 @@ namespace MidnightManager
 
             // Not a ContextMenuStrip: it sizes rows to the longest text, so a menu stretched to this width
             // leaves a dead strip to the right of short items.
-            var list = new DropdownList(Items, selected, Font) { Width = Width - 2 };
+            var list = new DropdownList(Items, selected, checks, Font) { Width = Width - 2 };
             var host = new ToolStripControlHost(list) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty, Size = list.Size };
             var popup = new ToolStripDropDown { Renderer = new DarkMenuRenderer(), Padding = new Padding(1) };
             popup.Items.Add(host);
             list.Picked += index =>
             {
+                if (checks != null)
+                {
+                    checks[index] = !checks[index];
+                    list.Invalidate();
+                    Invalidate();
+                    Changed?.Invoke(this, EventArgs.Empty);
+                    return;
+                }
                 popup.Close();
                 SelectedIndex = index;
             };
@@ -582,7 +602,7 @@ namespace MidnightManager
             }
 
             int left = (int)(Height * 0.4f);
-            Write(g, SelectedItem ?? "", Font, new Rectangle(left, 0, Width - left - Height, Height), Enabled ? Theme.Text : Theme.Dim,
+            Write(g, FaceText(), Font, new Rectangle(left, 0, Width - left - Height, Height), Enabled ? Theme.Text : Theme.Dim,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
 
             float s = Height * 0.11f, cx = Width - Height * 0.5f, cy = Height / 2f;
@@ -593,19 +613,30 @@ namespace MidnightManager
                 g.DrawLines(pen, new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) });
             }
         }
+
+        string FaceText()
+        {
+            if (checks == null) return SelectedItem ?? "";
+            var ticked = new List<string>();
+            for (int index = 0; index < Items.Count; index++)
+                if (checks[index]) ticked.Add(Items[index]);
+            return ticked.Count > 0 ? string.Join(" + ", ticked) : "None";
+        }
     }
 
     sealed class DropdownList : ListBox
     {
         readonly int selected;
+        readonly bool[] checks;
         readonly Font bold;
         int hot = -1;
 
         public event Action<int> Picked;
 
-        public DropdownList(IEnumerable<string> items, int selected, Font font)
+        public DropdownList(IEnumerable<string> items, int selected, bool[] checks, Font font)
         {
             this.selected = selected;
+            this.checks = checks;
             Font = font;
             bold = new Font(font, FontStyle.Bold);
             BorderStyle = BorderStyle.None;
@@ -625,9 +656,43 @@ namespace MidnightManager
                 e.Graphics.FillRectangle(fill, e.Bounds);
             int pad = (int)(12 * Theme.Scale);
             var text = new Rectangle(e.Bounds.X + pad, e.Bounds.Y, e.Bounds.Width - 2 * pad, e.Bounds.Height);
-            bool current = e.Index == selected;
+            bool current = checks != null ? checks[e.Index] : e.Index == selected;
+            if (checks != null)
+            {
+                int box = (int)(14 * Theme.Scale), indent = box + pad * 3 / 4;
+                DrawCheckBox(e.Graphics, new Rectangle(text.X, text.Y + (text.Height - box) / 2, box, box), current);
+                text.X += indent;
+                text.Width -= indent;
+            }
             TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], current ? bold : Font, text, current ? Theme.Accent : Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
+        static void DrawCheckBox(Graphics g, Rectangle area, bool on)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var shape = Theme.Rounded(area, area.Height * 0.25f))
+            {
+                if (!on)
+                {
+                    using (var edge = new Pen(Theme.Dim))
+                        g.DrawPath(edge, shape);
+                    return;
+                }
+                using (var fill = new SolidBrush(Theme.Accent))
+                    g.FillPath(fill, shape);
+            }
+            using (var pen = new Pen(Theme.Background, Math.Max(1.5f, area.Height * 0.14f)))
+            {
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(area.X + area.Width * 0.26f, area.Y + area.Height * 0.52f),
+                    new PointF(area.X + area.Width * 0.44f, area.Y + area.Height * 0.70f),
+                    new PointF(area.X + area.Width * 0.75f, area.Y + area.Height * 0.32f),
+                });
+            }
         }
 
         void SetHot(int index)

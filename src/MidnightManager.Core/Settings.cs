@@ -46,7 +46,9 @@ namespace MidnightManager.Core
         public int NagTo = 6 * 60;
         public int NagRampMinutes = 180;
         // One entry per NagTier, Gentle first.
-        public NagAlert[] NagAlerts = { NagAlert.Notification, NagAlert.Banner, NagAlert.Banner, NagAlert.FullScreen };
+        public bool[] NagNotifications = { true, false, false, false };
+        public bool[] NagBanners = { false, true, true, false };
+        public bool[] NagFullScreens = { false, false, false, true };
         public int[] NagSounds = (int[])DefaultNagSounds.Clone();
         public string[] NagSoundFiles = { "", "", "", "" };
         public int[] NagVolumes = { 30, 35, 55, 75 };
