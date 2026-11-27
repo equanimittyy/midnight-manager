@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -9,8 +10,9 @@ namespace MidnightManager
 {
     sealed class MainForm : Form
     {
-        static readonly string SettingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Midnight Manager", "settings.ini");
+        static readonly string DataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Midnight Manager");
+        static readonly string SettingsPath = Path.Combine(DataFolder, "settings.ini");
+        static readonly string NightsPath = Path.Combine(DataFolder, "nights.txt");
         // A nag siren must not go off over a sleeping user who left the PC on.
         static readonly TimeSpan AwayAfter = TimeSpan.FromMinutes(10);
         static readonly TimeSpan MicRetry = TimeSpan.FromSeconds(10);
@@ -34,6 +36,7 @@ namespace MidnightManager
         const string ChooseFile = "Choose file…";
 
         Settings settings = LoadSettings();
+        readonly NightLog nights = LoadNights();
         readonly MicMeter mic = new MicMeter();
         readonly LoudnessDetector detector = new LoudnessDetector();
         readonly NagScheduler nagger = new NagScheduler();
@@ -75,7 +78,9 @@ namespace MidnightManager
         FlatButton tierSoundPreview;
         Slider tierVolume;
         Label tierVolumeValue;
-        Stepper nagFrom, nagTo, nagRamp;
+        Stepper nagFrom, nagBedtime, nagTo;
+        Slider harshness;
+        Label harshnessValue, habit;
         readonly TierRow[] tierRows = new TierRow[4];
 
         public MainForm()
@@ -108,19 +113,27 @@ namespace MidnightManager
             catch (InvalidOperationException) { }
         }
 
-        static Settings LoadSettings()
+        static Settings LoadSettings() => Settings.Parse(ReadLines(SettingsPath));
+
+        void SaveSettings() => WriteLines(SettingsPath, settings.ToLines());
+
+        static NightLog LoadNights() => NightLog.Parse(ReadLines(NightsPath));
+
+        void SaveNights() => WriteLines(NightsPath, nights.ToLines());
+
+        static string[] ReadLines(string path)
         {
-            try { return File.Exists(SettingsPath) ? Settings.Parse(File.ReadAllLines(SettingsPath)) : new Settings(); }
-            catch (IOException) { return new Settings(); }
-            catch (UnauthorizedAccessException) { return new Settings(); }
+            try { return File.Exists(path) ? File.ReadAllLines(path) : new string[0]; }
+            catch (IOException) { return new string[0]; }
+            catch (UnauthorizedAccessException) { return new string[0]; }
         }
 
-        void SaveSettings()
+        static void WriteLines(string path, IEnumerable<string> lines)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
-                File.WriteAllLines(SettingsPath, settings.ToLines());
+                Directory.CreateDirectory(DataFolder);
+                File.WriteAllLines(path, lines);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -356,18 +369,28 @@ namespace MidnightManager
             var schedule = new Card { Bounds = new Rectangle(right, 0, col, rulesHeight) };
             page.Controls.Add(schedule);
             Caption(schedule, "SCHEDULE", 18, 16);
-            nagToggle = AddToggle(schedule, "Nag me to go to bed", 18, 40, inner);
-            Divider(schedule, 18, 80, inner);
-            Note(schedule, "Bedtime", 18, 98);
-            nagFrom = AddStepper(schedule, col - 18 - 140, 92, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Stop nagging at", 18, 138);
-            nagTo = AddStepper(schedule, col - 18 - 140, 132, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Full force after", 18, 178);
-            nagRamp = AddStepper(schedule, col - 18 - 140, 172, 140, 30, 8 * 60, 30, FormatDuration);
+            nagToggle = AddToggle(schedule, "Nag me to go to bed", 120, 9, col - 18 - 120);
+            Divider(schedule, 18, 48, inner);
+            Note(schedule, "Start nagging", 18, 66);
+            nagFrom = AddStepper(schedule, col - 18 - 140, 60, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Ideal bedtime", 18, 106);
+            nagBedtime = AddStepper(schedule, col - 18 - 140, 100, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Stop nagging at", 18, 146);
+            nagTo = AddStepper(schedule, col - 18 - 140, 140, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Harshness", 18, 188);
+            harshness = new Slider { Bounds = new Rectangle(100, 181, col - 18 - 100 - 50, 30) };
+            harshness.Changed += SettingChanged;
+            schedule.Controls.Add(harshness);
+            harshnessValue = ValueLabel(schedule, col - 18 - 48, 181, 48, 30);
+            tips.SetToolTip(harshness, "How much a late night speeds up the nags on the nights after it.");
 
             var ladder = new Card { Bounds = new Rectangle(right, rulesHeight + gap, col, alertsHeight) };
             page.Controls.Add(ladder);
             Caption(ladder, "LADDER", 18, 16);
+            habit = new Label { ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(90, 12, col - 18 - 90, 20) };
+            tips.SetToolTip(habit, "Your last 2 weeks at the PC, which set how fast the nags climb after your ideal bedtime. Right-click to clear the history.");
+            AddResetMenu(habit, () => nights.ToLines().Any(), ClearHistory, "Clear history");
+            ladder.Controls.Add(habit);
             for (int i = 0; i < tierRows.Length; i++)
             {
                 var tier = (NagTier)i;
@@ -412,9 +435,9 @@ namespace MidnightManager
             return button;
         }
 
-        void AddResetMenu(Control target, Func<bool> changed, Action reset)
+        void AddResetMenu(Control target, Func<bool> changed, Action reset, string text = "Reset to default")
         {
-            var item = new ToolStripMenuItem("Reset to default", null, (s, e) => reset()) { Padding = new Padding(4, 5, 4, 5) };
+            var item = new ToolStripMenuItem(text, null, (s, e) => reset()) { Padding = new Padding(4, 5, 4, 5) };
             target.ContextMenuStrip = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Theme.Regular(9.5f) };
             target.ContextMenuStrip.Items.Add(item);
             target.ContextMenuStrip.Opening += (s, e) => item.Enabled = changed();
@@ -473,7 +496,6 @@ namespace MidnightManager
 
         static string FormatTenths(int tenths) => (tenths / 10.0).ToString("0.#") + " sec";
 
-        static string FormatDuration(int minutes) => minutes % 60 == 0 ? minutes / 60 + " h" : minutes / 60 + " h " + (minutes % 60).ToString("00");
 
         void BuildTray()
         {
@@ -507,8 +529,9 @@ namespace MidnightManager
             volume.Value = settings.Volume;
             nagToggle.Checked = settings.Nag;
             nagFrom.Value = settings.NagFrom;
+            nagBedtime.Value = settings.NagBedtime;
             nagTo.Value = settings.NagTo;
-            nagRamp.Value = settings.NagRampMinutes;
+            harshness.Value = settings.NagHarshness;
             autostart.Checked = Autostart.Enabled;
             loading = false;
             FillDevices();
@@ -531,8 +554,13 @@ namespace MidnightManager
             settings.Volume = volume.Value;
             settings.Nag = nagToggle.Checked;
             settings.NagFrom = nagFrom.Value;
+            settings.NagBedtime = nagBedtime.Value;
             settings.NagTo = nagTo.Value;
-            settings.NagRampMinutes = nagRamp.Value;
+            settings.NagHarshness = harshness.Value;
+            settings.KeepBedtimeInWindow();
+            loading = true;
+            nagBedtime.Value = settings.NagBedtime;
+            loading = false;
         }
 
         /// <summary>A saved microphone that is unplugged shows as the default but stays saved.</summary>
@@ -569,15 +597,38 @@ namespace MidnightManager
             else Tick();
         }
 
+        void ClearHistory()
+        {
+            if (MessageBox.Show(this, "Clear the record of your last 2 weeks? Until new nights are recorded, the nags climb at the normal speed.", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            nights.Clear();
+            SaveNights();
+            Tick();
+        }
+
+        void UpdateHabit(DateTime now)
+        {
+            var lateness = nights.Lateness(nagger.NightOf(now), settings.NagFrom, settings.NagBedtime, settings.NagTo);
+            nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness);
+            if (lateness.Count == 0)
+            {
+                habit.Text = "No nights recorded yet";
+                return;
+            }
+            int minutes = (int)Math.Round(lateness.Average());
+            string average = minutes == 0 ? "On time" : Math.Abs(minutes) + (minutes > 0 ? " min late" : " min early");
+            habit.Text = average + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
+        }
+
         void Apply()
         {
             detector.Threshold = settings.Threshold;
             detector.AlertAfterSeconds = settings.AlertAfterSeconds;
             detector.PauseSeconds = settings.AlertPauseSeconds;
             detector.AlertLengthSeconds = AlertLength(settings.Banner).TotalSeconds;
-            nagger.BedtimeMinute = settings.NagFrom;
+            nagger.StartMinute = settings.NagFrom;
+            nagger.BedtimeMinute = settings.NagBedtime;
             nagger.StopMinute = settings.NagTo;
-            nagger.RampLength = TimeSpan.FromMinutes(settings.NagRampMinutes);
 
             thresholdValue.Text = settings.Threshold.ToString();
             volumeValue.Text = settings.Volume + " %";
@@ -587,16 +638,14 @@ namespace MidnightManager
             bannerColor.Visible = settings.Banner;
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
-            nagFrom.Enabled = nagTo.Enabled = nagRamp.Enabled = settings.Nag;
+            nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = harshness.Enabled = settings.Nag;
+            harshnessValue.Text = settings.NagHarshness + " %";
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
             tierBannerColor.Visible = settings.NagBanners[tier];
             tierText.Visible = TierAlerts.Any(alert => alert[tier]);
             tierBannerColor.Color = ColorTranslator.FromHtml(settings.NagBannerColors[tier]);
-
-            rampStart.Text = TimeWindow.Format(settings.NagFrom) + " bedtime";
-            rampEnd.Text = "full force " + TimeWindow.Format(settings.NagFrom + settings.NagRampMinutes);
         }
 
 
@@ -609,6 +658,8 @@ namespace MidnightManager
         {
             var now = DateTime.Now;
             UpdateMic(now);
+            if (settings.Nag && nagger.IsActive(now) && nights.Observe(nagger.StartOfNight(now), now - UserIdle.Duration)) SaveNights();
+            UpdateHabit(now);
             if (NagActive(now))
             {
                 var tier = nagger.Poll(now);
@@ -970,14 +1021,15 @@ namespace MidnightManager
                 nextNag.Text = minutes <= 1 ? "Next nag within a minute." : "Next nag in " + minutes + " min.";
             }
 
+            rampStart.Text = TimeWindow.Format(settings.NagFrom) + " start";
+            rampEnd.Text = "full force " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes);
             var windowLength = TimeWindow.Length(settings.NagFrom, settings.NagTo);
             for (int i = 0; i < tierRows.Length; i++)
             {
                 var tier = (NagTier)i;
-                double start = NagLadder.TierStart(tier);
-                var offset = TimeSpan.FromMinutes(settings.NagRampMinutes * start);
+                var offset = nagger.TierOffset(tier);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                int every = (int)Math.Round(NagLadder.IntervalAt(start).TotalMinutes);
+                int every = (int)Math.Round(NagLadder.IntervalAt(NagLadder.TierStart(tier)).TotalMinutes);
                 tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + every + " min", Theme.TierColor(tier), active && tier == currentTier);
             }
         }

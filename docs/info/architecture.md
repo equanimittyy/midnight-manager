@@ -36,32 +36,47 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 
 Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab.
 
-`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The decision uses only the clock.
+`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime tab: "Start nagging" (10:00 PM by default), "Ideal bedtime" (11:00 PM), and "Stop nagging at" (6:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
 
-- **Intensity** goes linearly from 0 at bedtime to 1 at "full force". The user sets the time from bedtime to full force (30 minutes to 8 hours, 3 hours by default).
-- **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
+- **Intensity** goes linearly from 0 at the start time to 1/3 at the ideal bedtime. It then goes linearly from 1/3 to 1 ("full force") over the ramp, and it stays at 1 until the stop time.
+- **Tier** is one of four. The Gentle tier is the wind-down before the ideal bedtime. The Firm tier starts at the ideal bedtime, the Harsh tier starts halfway through the ramp, and the Relentless tier starts at the end of the ramp. If the start time and the ideal bedtime are the same, there is no Gentle phase.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
+- **Ramp** comes from the user's recent nights, from 30 minutes to 4 hours (see [Habit](#habit)). The user does not set it.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
+The clock and the habit decide when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
 
 The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
-With the default schedule (bedtime 23:00, full force after 3 hours) and the default tier settings, the tiers are as follows:
+With the default schedule, no history (a 2-hour ramp), and the default tier settings, the tiers are as follows:
 
 | Tier | Starts | Gap at start | Alert | Sound |
 |---|---|---|---|---|
-| Gentle | 23:00 | 30 min | Notification | None |
-| Firm | 00:00 | 14 min | Banner (6 s) | Ding at 35 % |
-| Harsh | 01:00 | 6 min | Banner (8 s) | Phone at 55 % |
-| Relentless | 02:00 | 3 min | Full screen | Alarm at 75 % |
+| Gentle | 10:00 PM | 30 min | Notification | None |
+| Firm | 11:00 PM | 14 min | Banner (6 s) | Ding at 35 % |
+| Harsh | 12:00 AM | 6 min | Banner (8 s) | Phone at 55 % |
+| Relentless | 1:00 AM | 3 min | Full screen | Alarm at 75 % |
 
-Nags stop at the "stop nagging" time (06:00 by default). Each alert in each tier has its own built-in title and message (`NagMessages`). They get harsher with each tier, and every message shows the current time.
+Nags stop at the "stop nagging" time (6:00 AM by default). Each alert in each tier has its own built-in title and message (`NagMessages`). They get harsher with each tier, and every message shows the current time.
 
 These rules protect the user and the people near them:
 
 - **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
+
+### Habit
+
+`NightLog` (`src/MidnightManager.Core/NightLog.cs`) keeps one observed bedtime for each night, and `MainForm.UpdateHabit` sets the scheduler's ramp from it.
+
+- **Observed bedtime** is the time of the last keyboard or mouse input of the night. The app observes while the time is inside the nag window and nagging is on, also during a pause, because the history records what the user does, not what the app shows. The input time can be earlier than the start time.
+- **Sleep gap.** After an idle gap of 3 hours or more that starts at or after the start time, the night is closed, and later input does not change it. So a user who goes to bed at 1:00 AM and uses the PC at 5:00 AM gets 1:00 AM. A gap that starts before the start time is a break in the evening, not sleep. The stored bedtime is always the latest input, so a new input 3 hours or more after it proves the gap, even after a restart or while the PC sleeps.
+- **Lateness** of a night is the observed bedtime minus the ideal bedtime, in minutes, limited to the window. An idle evening counts as in bed at the start time.
+- **Cost** of a late night is its lateness multiplied by 2 × the "Harshness" slider (0 % to 100 %, 50 % by default). An early night always gives back 1 minute for each early minute. The cost is applied to each night before the mean, so at a high harshness a late night outweighs an early night of the same size.
+- **Ramp** is 2 hours minus the mean cost of the recorded nights in the 14 calendar nights before tonight, limited to the range from 30 minutes to 4 hours. With no recorded nights, the ramp is 2 hours. Tonight is not included, so the ladder times stay the same for the whole night.
+
+A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
+
+The title row of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
 
 ## Full-screen covers
 
@@ -98,6 +113,8 @@ If the file is gone or Windows can no longer play it, the app plays the built-in
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
 The "Reset all to default" button, at the right end of the tab row, asks the user to confirm and then replaces every value in this file with its default. It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
+
+The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42`: the date on which the night's window starts, then the observed bedtime to the minute. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than its 14-night memory. A line that does not parse is skipped. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting.
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 

@@ -5,7 +5,7 @@
 Midnight Manager is a small Windows tray app for people who stay up late at their PC. It runs two independent features side by side:
 
 - **Quiet hours.** During a night window, it listens to the microphone. When the user stays too loud for a few seconds, it warns them with an on-screen banner, a sound, or a Windows notification.
-- **Bedtime nagging.** It nags the user to go to bed. An algorithm decides when to nag and how hard. Early in the night, nags are rare and gentle. Later in the night, nags come more often, with harsher messages and stronger annoyances.
+- **Bedtime nagging.** It nags the user to go to bed. An algorithm decides when to nag and how hard. Early in the night, nags are rare and gentle. Later in the night, nags come more often, with harsher messages and stronger annoyances. It learns how late the user tends to stay up, and after late nights it escalates sooner.
 
 The reference design is [QuietGuard](https://github.com/Lennyyydev/QuietGuard), which covers the quiet-hours half. QuietGuard has no license, so its code is all rights reserved: reuse its ideas, never its code or assets.
 
@@ -15,9 +15,9 @@ Done well means: the user installs it once, and then it works every night with n
 
 ## Principles
 
-- **Private by construction.** The app measures loudness. It never records, stores, or sends audio.
+- **Private by construction.** The app measures loudness. It never records, stores, or sends audio. About the user's nights, it stores only the time of the last keyboard or mouse input, and that stays on the PC.
 - **Nothing to install but the installer.** No runtime downloads and no admin rights.
-- **Escalation follows the clock.** Early in the night, a nag that is easy to ignore beats a nag that annoys. Late in the night, a nag that annoys beats a nag that is easy to ignore.
+- **Escalation follows the clock and the habit.** Early in the night, a nag that is easy to ignore beats a nag that annoys. Late in the night, a nag that annoys beats a nag that is easy to ignore. A habit of staying up late brings the annoying nags sooner, and a better habit lets them come later.
 
 ## Working method
 

@@ -37,12 +37,21 @@ public class SettingsTests
     [Fact]
     public void OutOfRangeValuesAreClamped()
     {
-        var settings = Settings.Parse(new[] { "Threshold=500", "AlertPauseSeconds=-5", "NagFrom=9999", "SoundId=-3", "NagRampMinutes=0" });
+        var settings = Settings.Parse(new[] { "Threshold=500", "AlertPauseSeconds=-5", "NagFrom=9999", "SoundId=-3", "NagHarshness=150" });
         Assert.Equal(100, settings.Threshold);
         Assert.Equal(0, settings.AlertPauseSeconds);
         Assert.Equal(TimeWindow.MinutesPerDay - 1, settings.NagFrom);
         Assert.Equal(0, settings.SoundId);
-        Assert.Equal(30, settings.NagRampMinutes);
+        Assert.Equal(100, settings.NagHarshness);
+    }
+
+    [Theory]
+    [InlineData(23 * 60, 23 * 60)]
+    [InlineData(21 * 60, 22 * 60)]
+    [InlineData(6 * 60, 22 * 60)]
+    public void IdealBedtimeStaysInsideTheNagWindow(int bedtime, int expected)
+    {
+        Assert.Equal(expected, Settings.Parse(new[] { "NagBedtime=" + bedtime }).NagBedtime);
     }
 
     [Fact]

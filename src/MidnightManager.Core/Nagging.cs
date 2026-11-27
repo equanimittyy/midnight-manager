@@ -5,20 +5,20 @@ namespace MidnightManager.Core
     public enum NagTier { Gentle, Firm, Harsh, Relentless }
 
     /// <summary>
-    /// How hard to nag, as a function of how far the night has gone. Intensity climbs linearly from 0
-    /// at bedtime to 1 at "full force". Each third of the climb is one tier, and full force is the last
-    /// tier. The gap between nags shrinks geometrically, so each step of intensity feels like the same
-    /// squeeze.
+    /// How hard to nag, as a function of how far the night has gone. Intensity climbs linearly from 0 at
+    /// the start time to 1/3 at the ideal bedtime, so the Gentle tier covers the wind-down and the Firm tier
+    /// starts at the ideal bedtime. It then climbs to 1 ("full force", the Relentless tier) over the ramp.
+    /// The gap between nags shrinks geometrically, so each step of intensity feels like the same squeeze.
     /// </summary>
     public static class NagLadder
     {
         public static readonly TimeSpan SlowestInterval = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan FastestInterval = TimeSpan.FromMinutes(3);
 
-        public static double Intensity(TimeSpan sinceBedtime, TimeSpan rampLength)
+        public static double Intensity(TimeSpan sinceStart, TimeSpan untilBedtime, TimeSpan ramp)
         {
-            if (rampLength <= TimeSpan.Zero) return 1;
-            return Math.Max(0, Math.Min(1, sinceBedtime.TotalMinutes / rampLength.TotalMinutes));
+            if (sinceStart < untilBedtime) return sinceStart.TotalMinutes / untilBedtime.TotalMinutes / 3;
+            return Math.Min(1, 1 / 3.0 + 2 / 3.0 * (sinceStart - untilBedtime).TotalMinutes / ramp.TotalMinutes);
         }
 
         public static NagTier TierAt(double intensity)
@@ -50,14 +50,26 @@ namespace MidnightManager.Core
         DateTime? lastNag;
         TimeSpan gap;
 
+        public int StartMinute { get; set; } = 22 * 60;
         public int BedtimeMinute { get; set; } = 23 * 60;
         public int StopMinute { get; set; } = 6 * 60;
-        public TimeSpan RampLength { get; set; } = TimeSpan.FromHours(3);
+        public TimeSpan RampLength { get; set; } = NightLog.NeutralRamp;
 
-        public bool IsActive(DateTime now) => TimeWindow.Contains(BedtimeMinute, StopMinute, now.TimeOfDay);
+        public bool IsActive(DateTime now) => TimeWindow.Contains(StartMinute, StopMinute, now.TimeOfDay);
+
+        TimeSpan UntilBedtime => TimeWindow.Elapsed(StartMinute, TimeSpan.FromMinutes(BedtimeMinute));
 
         public double IntensityAt(DateTime now) =>
-            NagLadder.Intensity(TimeWindow.Elapsed(BedtimeMinute, now.TimeOfDay), RampLength);
+            NagLadder.Intensity(TimeWindow.Elapsed(StartMinute, now.TimeOfDay), UntilBedtime, RampLength);
+
+        public TimeSpan TierOffset(NagTier tier) =>
+            tier == NagTier.Gentle ? TimeSpan.Zero : UntilBedtime + TimeSpan.FromMinutes(RampLength.TotalMinutes * ((int)tier - 1) / 2);
+
+        /// <summary>The latest start time at or before <paramref name="now"/>.</summary>
+        public DateTime StartOfNight(DateTime now) => now - TimeWindow.Elapsed(StartMinute, now.TimeOfDay);
+
+        /// <summary>The date of the night that is running now, or of the next night when none is.</summary>
+        public DateTime NightOf(DateTime now) => (IsActive(now) ? StartOfNight(now) : StartOfNight(now).AddDays(1)).Date;
 
         public NagTier? Poll(DateTime now)
         {

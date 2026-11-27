@@ -52,9 +52,10 @@ namespace MidnightManager.Core
         public int Volume = 60;
 
         public bool Nag = false;
-        public int NagFrom = 23 * 60;
+        public int NagFrom = 22 * 60;
+        public int NagBedtime = 23 * 60;
         public int NagTo = 6 * 60;
-        public int NagRampMinutes = 180;
+        public int NagHarshness = 50;
         // One entry per NagTier, Gentle first.
         public bool[] NagNotifications = { true, false, false, false };
         public bool[] NagBanners = { false, true, true, false };
@@ -159,7 +160,9 @@ namespace MidnightManager.Core
             Volume = Limit(Volume, 0, 100);
             NagFrom = Limit(NagFrom, 0, TimeWindow.MinutesPerDay - 1);
             NagTo = Limit(NagTo, 0, TimeWindow.MinutesPerDay - 1);
-            NagRampMinutes = Limit(NagRampMinutes, 30, 8 * 60);
+            NagBedtime = Limit(NagBedtime, 0, TimeWindow.MinutesPerDay - 1);
+            KeepBedtimeInWindow();
+            NagHarshness = Limit(NagHarshness, 0, 100);
             for (int tier = 0; tier < NagSounds.Length; tier++)
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);
@@ -189,6 +192,12 @@ namespace MidnightManager.Core
             for (int tier = 0; tier < NagSoundFiles.Length; tier++)
                 if (Paths.Equals(NagSoundFiles[tier], file)) NagSoundFiles[tier] = "";
             Clamp();
+        }
+
+        /// <summary>Nag intensity climbs from the start time to the ideal bedtime, so the bedtime must be inside the window.</summary>
+        public void KeepBedtimeInWindow()
+        {
+            if (!TimeWindow.Contains(NagFrom, NagTo, TimeSpan.FromMinutes(NagBedtime))) NagBedtime = NagFrom;
         }
 
         public static string DefaultNagBannerColor(NagTier tier) => DefaultNagBannerColors[(int)tier];
