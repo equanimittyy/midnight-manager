@@ -290,13 +290,15 @@ namespace MidnightManager
         }
 
         float Knob => Height * 0.6f;
+        float Halo => Knob * 0.8f;
 
         RectangleF Track
         {
             get
             {
-                float thickness = Math.Max(4, Height * 0.18f);
-                return new RectangleF(Knob / 2, (Height - thickness) / 2, Width - Knob, thickness);
+                // The halo is the widest part, and 1 px more keeps its anti-aliased edge, so neither end clips.
+                float thickness = Math.Max(4, Height * 0.18f), inset = Halo + 1;
+                return new RectangleF(inset, (Height - thickness) / 2, Width - 2 * inset, thickness);
             }
         }
 
@@ -353,7 +355,7 @@ namespace MidnightManager
 
             if (Enabled && (Hot || dragging))
                 using (var halo = new SolidBrush(Theme.WithAlpha(Theme.Accent, 50)))
-                    g.FillEllipse(halo, cx - d * 0.8f, cy - d * 0.8f, d * 1.6f, d * 1.6f);
+                    g.FillEllipse(halo, cx - Halo, cy - Halo, Halo * 2, Halo * 2);
             using (var knob = new SolidBrush(Enabled ? Color.White : Theme.Muted))
                 g.FillEllipse(knob, cx - d / 2, cy - d / 2, d, d);
         }

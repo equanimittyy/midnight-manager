@@ -211,7 +211,7 @@ namespace MidnightManager
 
             Caption(live, "THRESHOLD", 18, 166);
             thresholdValue = ValueLabel(live, col - 18 - 60, 160, 60, 22);
-            threshold = new Slider { Bounds = new Rectangle(14, 186, col - 28, 30) };
+            threshold = new Slider { Bounds = new Rectangle(3, 186, col - 6, 30) };
             threshold.Changed += SettingChanged;
             live.Controls.Add(threshold);
             thresholdHint = Hint(live, CalibrationHint, 18, 222, inner, 60);
