@@ -1,0 +1,37 @@
+using System;
+
+namespace MidnightManager.Core
+{
+    /// <summary>
+    /// A daily window given as minutes after midnight. It may wrap past midnight, and a window
+    /// whose start equals its end covers the whole day.
+    /// </summary>
+    public static class TimeWindow
+    {
+        public const int MinutesPerDay = 24 * 60;
+
+        static readonly TimeSpan Day = TimeSpan.FromDays(1);
+
+        public static TimeSpan Elapsed(int fromMinute, TimeSpan timeOfDay)
+        {
+            var elapsed = timeOfDay - TimeSpan.FromMinutes(fromMinute);
+            return elapsed < TimeSpan.Zero ? elapsed + Day : elapsed;
+        }
+
+        public static TimeSpan Length(int fromMinute, int toMinute)
+        {
+            return fromMinute == toMinute ? Day : Elapsed(fromMinute, TimeSpan.FromMinutes(toMinute));
+        }
+
+        public static bool Contains(int fromMinute, int toMinute, TimeSpan timeOfDay)
+        {
+            return Elapsed(fromMinute, timeOfDay) < Length(fromMinute, toMinute);
+        }
+
+        public static string Format(int minute)
+        {
+            minute = ((minute % MinutesPerDay) + MinutesPerDay) % MinutesPerDay;
+            return (minute / 60).ToString("00") + ":" + (minute % 60).ToString("00");
+        }
+    }
+}
