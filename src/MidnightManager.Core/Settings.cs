@@ -35,6 +35,10 @@ namespace MidnightManager.Core
         // Empty text means the built-in text.
         public string BannerTitle = "";
         public string BannerBody = "";
+        public string NotificationTitle = "";
+        public string NotificationBody = "";
+        public string FullScreenTitle = "";
+        public string FullScreenBody = "";
         public bool Notification = false;
         public bool FullScreen = false;
         public bool Sound = true;
@@ -54,8 +58,12 @@ namespace MidnightManager.Core
         public string[] NagSoundFiles = { "", "", "", "" };
         public int[] NagVolumes = { 30, 35, 55, 75 };
         public string[] NagBannerColors = (string[])DefaultNagBannerColors.Clone();
-        public string[] NagTitles = { "", "", "", "" };
-        public string[] NagBodies = { "", "", "", "" };
+        public string[] NagNotificationTitles = { "", "", "", "" };
+        public string[] NagNotificationBodies = { "", "", "", "" };
+        public string[] NagBannerTitles = { "", "", "", "" };
+        public string[] NagBannerBodies = { "", "", "", "" };
+        public string[] NagFullScreenTitles = { "", "", "", "" };
+        public string[] NagFullScreenBodies = { "", "", "", "" };
 
         static FieldInfo[] Fields => typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance);
 

@@ -26,7 +26,7 @@ The microphone path has four steps:
 3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires on a loud reading when the bucket is full and the pause after the previous alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
 
 The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, and 5 seconds for a Windows notification. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The full-screen cover has no set length, so while a cover is on screen, the detector does not count. The next alert can come only after the user closes the cover and the pause has passed.
-4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and the full-screen cover, and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default) and a title and message, which replace the built-in ones in every alert.
+4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and the full-screen cover, and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default) and a title and message for each alert, which replace the built-in ones. The text dialog has one tab for each alert and opens on the first ticked alert.
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -40,7 +40,7 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 - **Tier** is one of four. Each third of the climb is one tier, and full force is the last tier.
 - **Gap** to the next nag shrinks geometrically from 30 minutes at intensity 0 to 3 minutes at intensity 1. The gap is fixed when a nag fires, so the "next nag" time in the window is exact.
 
-The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and the full-screen cover, or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message, which replace the built-in ones in whatever the tier shows.
+The clock decides when each tier starts and how often it nags. The user decides what each tier does: on the Bedtime tab, each tier has its alerts (any combination of a Windows notification, a banner, and the full-screen cover, or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
 
 In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier.
 
@@ -53,7 +53,7 @@ With the default schedule (bedtime 23:00, full force after 3 hours) and the defa
 | Harsh | 01:00 | 6 min | Banner (8 s) | Phone at 55 % |
 | Relentless | 02:00 | 3 min | Full screen | Alarm at 75 % |
 
-Nags stop at the "stop nagging" time (06:00 by default). Each tier has one built-in title and message (`NagMessages`). They get harsher with each tier, and the message shows the current time.
+Nags stop at the "stop nagging" time (06:00 by default). Each tier has one built-in title and message (`NagMessages`), which all of its alerts use. They get harsher with each tier, and the message shows the current time.
 
 These rules protect the user and the people near them:
 

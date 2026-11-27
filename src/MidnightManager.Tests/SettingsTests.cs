@@ -130,17 +130,17 @@ public class SettingsTests
     public void TierTextWithCommasAndBackslashesRoundTrips()
     {
         var original = new Settings();
-        original.NagTitles[1] = "Bed, now";
-        original.NagBodies[3] = @"It's {time}, C:\late\, go";
+        original.NagBannerTitles[1] = "Bed, now";
+        original.NagFullScreenBodies[3] = @"It's {time}, C:\late\, go";
         var copy = Settings.Parse(original.ToLines());
-        Assert.Equal(original.NagTitles, copy.NagTitles);
-        Assert.Equal(original.NagBodies, copy.NagBodies);
+        Assert.Equal(original.NagBannerTitles, copy.NagBannerTitles);
+        Assert.Equal(original.NagFullScreenBodies, copy.NagFullScreenBodies);
     }
 
     [Fact]
     public void EscapedCommaStaysInsideItsItem()
     {
-        Assert.Equal(new[] { "a,b", "c", "", "d" }, Settings.Parse(new[] { @"NagTitles=a\,b,c,,d" }).NagTitles);
+        Assert.Equal(new[] { "a,b", "c", "", "d" }, Settings.Parse(new[] { @"NagBannerTitles=a\,b,c,,d" }).NagBannerTitles);
     }
 
     [Fact]

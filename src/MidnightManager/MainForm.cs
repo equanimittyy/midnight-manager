@@ -56,7 +56,7 @@ namespace MidnightManager
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
         PaletteButton bannerColor, tierBannerColor;
-        TextButton bannerText, tierText;
+        TextButton loudText, tierText;
 
         Readout nagReadout;
         SegmentBar nagBar;
@@ -247,8 +247,14 @@ namespace MidnightManager
             loudAlert.Items.AddRange(AlertNames);
             loudAlert.Changed += SettingChanged;
             alerts.Controls.Add(loudAlert);
-            bannerText = AddTextButton(alerts, new Rectangle(col - 18 - 32 - 8 - 26, 59, 26, 26), "Alert text",
-                () => (settings.BannerTitle, settings.BannerBody), () => (LoudTitle, LoudBody), SetBannerText);
+            loudText = AddTextButton(alerts, new Rectangle(col - 18 - 32 - 8 - 26, 59, 26, 26), "Alert text", loudAlert,
+                () => new[]
+                {
+                    (settings.NotificationTitle, settings.NotificationBody),
+                    (settings.BannerTitle, settings.BannerBody),
+                    (settings.FullScreenTitle, settings.FullScreenBody),
+                },
+                () => (LoudTitle, LoudBody), SetLoudText);
             bannerColor = AddPalette(alerts, new Rectangle(col - 18 - 32, 59, 26, 26), "Banner colour.",
                 () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
@@ -301,8 +307,8 @@ namespace MidnightManager
             tierAlert.Items.AddRange(AlertNames);
             tierAlert.Changed += TierSettingChanged;
             tonight.Controls.Add(tierAlert);
-            tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 281, 26, 26), "Nag text for this tier",
-                () => (settings.NagTitles[tierTabs.Selected], settings.NagBodies[tierTabs.Selected]),
+            tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 281, 26, 26), "Nag text for this tier", tierAlert,
+                () => TierTexts(tierTabs.Selected),
                 () => (NagMessages.Title((NagTier)tierTabs.Selected), NagMessages.Body((NagTier)tierTabs.Selected)), SetTierText);
             tierBannerColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 281, 26, 26), "Banner colour for this tier.",
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
@@ -375,19 +381,18 @@ namespace MidnightManager
             return palette;
         }
 
-        TextButton AddTextButton(Control parent, Rectangle bounds, string caption,
-            Func<(string Title, string Body)> current, Func<(string Title, string Body)> hints, Action<string, string> choose)
+        /// <summary>The text lists are in <see cref="AlertNames"/> order, and the dialog opens on the first alert ticked in <paramref name="alerts"/>.</summary>
+        TextButton AddTextButton(Control parent, Rectangle bounds, string caption, Dropdown alerts,
+            Func<(string Title, string Body)[]> current, Func<(string Title, string Body)> hint, Action<(string Title, string Body)[]> choose)
         {
             var button = new TextButton { Bounds = bounds };
             button.Click += (s, e) =>
             {
-                var (title, body) = current();
-                var (titleHint, bodyHint) = hints();
-                using (var dialog = new TextDialog(caption, title, body, titleHint, bodyHint))
-                    if (dialog.ShowDialog(this) == DialogResult.OK) choose(dialog.TitleText, dialog.BodyText);
+                using (var dialog = new TextDialog(caption, AlertNames, current(), hint(), Array.IndexOf(alerts.Checks, true)))
+                    if (dialog.ShowDialog(this) == DialogResult.OK) choose(dialog.Texts);
             };
             tips.SetToolTip(button, caption + ". Right-click to reset it.");
-            AddResetMenu(button, () => current() != ("", ""), () => choose("", ""));
+            AddResetMenu(button, () => current().Any(text => text != ("", "")), () => choose(current().Select(text => ("", "")).ToArray()));
             parent.Controls.Add(button);
             return button;
         }
@@ -566,7 +571,7 @@ namespace MidnightManager
             quietFrom.Enabled = quietTo.Enabled = settings.QuietScheduled;
             sound.Enabled = soundPreview.Enabled = settings.Sound;
             bannerColor.Visible = settings.Banner;
-            bannerText.Visible = settings.Notification || settings.Banner || settings.FullScreen;
+            loudText.Visible = settings.Notification || settings.Banner || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             nagFrom.Enabled = nagTo.Enabled = nagRamp.Enabled = settings.Nag;
             int tier = tierTabs.Selected;
@@ -676,9 +681,9 @@ namespace MidnightManager
         void Alert()
         {
             lastAlert = DateTime.Now;
-            string title = OrBuiltIn(settings.BannerTitle, LoudTitle), body = OrBuiltIn(settings.BannerBody, LoudBody);
-            if (settings.Notification) tray.ShowBalloonTip(4000, title, body, ToolTipIcon.Warning);
-            if (settings.FullScreen) ShowCover(title, body);
+            if (settings.Notification)
+                tray.ShowBalloonTip(4000, OrBuiltIn(settings.NotificationTitle, LoudTitle), OrBuiltIn(settings.NotificationBody, LoudBody), ToolTipIcon.Warning);
+            if (settings.FullScreen) ShowCover(OrBuiltIn(settings.FullScreenTitle, LoudTitle), OrBuiltIn(settings.FullScreenBody, LoudBody));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
@@ -748,14 +753,12 @@ namespace MidnightManager
         void Nag(NagTier tier, DateTime now)
         {
             int index = (int)tier;
-            string title = OrBuiltIn(settings.NagTitles[index], NagMessages.Title(tier));
-            string body = OrBuiltIn(settings.NagBodies[index], NagMessages.Body(tier));
-
             if (settings.NagNotifications[index])
-                tray.ShowBalloonTip(8000, title, body, tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
-            if (settings.NagFullScreens[index]) ShowCover(title, body);
+                tray.ShowBalloonTip(8000, NagTitle(tier, settings.NagNotificationTitles), NagBody(tier, settings.NagNotificationBodies),
+                    tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            if (settings.NagFullScreens[index]) ShowCover(NagTitle(tier, settings.NagFullScreenTitles), NagBody(tier, settings.NagFullScreenBodies));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
-            if (settings.NagBanners[index]) FlashNagBanner(tier, title, body);
+            if (settings.NagBanners[index]) FlashNagBanner(tier);
 
             int sound = settings.NagSounds[index];
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
@@ -770,8 +773,12 @@ namespace MidnightManager
 
         bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
 
-        void FlashNagBanner(NagTier tier, string title, string body) => banner.Flash(title, body,
+        void FlashNagBanner(NagTier tier) => banner.Flash(NagTitle(tier, settings.NagBannerTitles), NagBody(tier, settings.NagBannerBodies),
             ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier));
+
+        static string NagTitle(NagTier tier, string[] titles) => OrBuiltIn(titles[(int)tier], NagMessages.Title(tier));
+
+        static string NagBody(NagTier tier, string[] bodies) => OrBuiltIn(bodies[(int)tier], NagMessages.Body(tier));
 
         void SetTierBannerColor(string hex)
         {
@@ -779,27 +786,33 @@ namespace MidnightManager
             settings.NagBannerColors[(int)tier] = hex;
             SaveSettings();
             Apply();
-            PreviewTierBanner(tier);
+            FlashNagBanner(tier);
         }
 
-        void SetTierText(string title, string body)
+        (string Title, string Body)[] TierTexts(int tier) => new[]
+        {
+            (settings.NagNotificationTitles[tier], settings.NagNotificationBodies[tier]),
+            (settings.NagBannerTitles[tier], settings.NagBannerBodies[tier]),
+            (settings.NagFullScreenTitles[tier], settings.NagFullScreenBodies[tier]),
+        };
+
+        void SetTierText((string Title, string Body)[] texts)
         {
             var tier = (NagTier)tierTabs.Selected;
-            settings.NagTitles[(int)tier] = title;
-            settings.NagBodies[(int)tier] = body;
+            int index = (int)tier;
+            (settings.NagNotificationTitles[index], settings.NagNotificationBodies[index]) = texts[0];
+            (settings.NagBannerTitles[index], settings.NagBannerBodies[index]) = texts[1];
+            (settings.NagFullScreenTitles[index], settings.NagFullScreenBodies[index]) = texts[2];
             SaveSettings();
             Apply();
-            if (settings.NagBanners[(int)tier]) PreviewTierBanner(tier);
+            if (settings.NagBanners[index]) FlashNagBanner(tier);
         }
 
-        void PreviewTierBanner(NagTier tier) => FlashNagBanner(tier,
-            OrBuiltIn(settings.NagTitles[(int)tier], NagMessages.Title(tier)),
-            OrBuiltIn(settings.NagBodies[(int)tier], NagMessages.Body(tier)));
-
-        void SetBannerText(string title, string body)
+        void SetLoudText((string Title, string Body)[] texts)
         {
-            settings.BannerTitle = title;
-            settings.BannerBody = body;
+            (settings.NotificationTitle, settings.NotificationBody) = texts[0];
+            (settings.BannerTitle, settings.BannerBody) = texts[1];
+            (settings.FullScreenTitle, settings.FullScreenBody) = texts[2];
             SaveSettings();
             Apply();
             if (settings.Banner) FlashLoudBanner();
