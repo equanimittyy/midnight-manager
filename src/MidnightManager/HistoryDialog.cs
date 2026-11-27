@@ -136,9 +136,8 @@ namespace MidnightManager
             float length = (float)Math.Min(1, Math.Abs(late) / Reach) * half, top = Height * 0.3f;
             var bar = new RectangleF(late > 0 ? center : center - length, top, length, Height - 2 * top);
             var color = late < 0 ? Theme.Green : late <= 60 ? Theme.Amber : Theme.Red;
-            using (var shape = Theme.Rounded(bar, bar.Height / 2))
             using (var fill = new SolidBrush(old ? Theme.WithAlpha(color, 90) : color))
-                g.FillPath(fill, shape);
+                g.FillRectangle(fill, Rectangle.Round(bar));
         }
 
         protected override void Dispose(bool disposing)
