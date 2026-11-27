@@ -1,11 +1,9 @@
 #!/bin/bash
-set -euo pipefail  # Exit on error, undefined vars, and pipeline failures
-IFS=$'\n\t'       # Stricter word splitting
+set -euo pipefail
+IFS=$'\n\t'
 
-# 1. Extract Docker DNS info BEFORE any flushing
 DOCKER_DNS_RULES=$(iptables-save -t nat | grep "127\.0\.0\.11" || true)
 
-# Flush existing rules and delete existing ipsets
 iptables -F
 iptables -X
 iptables -t nat -F
@@ -14,7 +12,6 @@ iptables -t mangle -F
 iptables -t mangle -X
 ipset destroy allowed-domains 2>/dev/null || true
 
-# 2. Selectively restore ONLY internal Docker DNS resolution
 if [ -n "$DOCKER_DNS_RULES" ]; then
     echo "Restoring Docker DNS rules..."
     iptables -t nat -N DOCKER_OUTPUT 2>/dev/null || true
@@ -24,7 +21,6 @@ else
     echo "No Docker DNS rules to restore"
 fi
 
-# First allow DNS and localhost before any restrictions
 # Every DNS query except those from root (this script, Docker's embedded DNS server)
 # and nobody (dnsmasq) goes to dnsmasq, which resolves only the allowlisted domains,
 # so DNS cannot carry data to any other domain.
@@ -36,21 +32,20 @@ fi
 iptables -t nat -N DNS_ALLOWLIST
 iptables -t nat -A DNS_ALLOWLIST -m owner --uid-owner root -j RETURN
 iptables -t nat -A DNS_ALLOWLIST -m owner --uid-owner nobody -j RETURN
-iptables -t nat -A DNS_ALLOWLIST -j REDIRECT --to-ports 53
 for proto in udp tcp; do
+    iptables -t nat -A DNS_ALLOWLIST -p "$proto" -j REDIRECT --to-ports 53
     # Insert first, so queries to 127.0.0.11 reach dnsmasq before Docker's DNS rules.
     iptables -t nat -I OUTPUT 1 -p "$proto" --dport 53 -j DNS_ALLOWLIST
     iptables -A OUTPUT -p "$proto" --dport 53 -m owner --uid-owner root -j ACCEPT
     iptables -A OUTPUT -p "$proto" --dport 53 -m owner --uid-owner nobody -j ACCEPT
+    # Filter OUTPUT still sees a redirected query's pre-REDIRECT out interface (eth0), so "-o lo" misses it.
+    iptables -A OUTPUT -p "$proto" -d 127.0.0.1 --dport 53 -j ACCEPT
 done
-# Allow localhost
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A OUTPUT -o lo -j ACCEPT
 
-# Create ipset with CIDR support
 ipset create allowed-domains hash:net
 
-# Fetch GitHub meta information and aggregate + add their IP ranges
 echo "Fetching GitHub IP ranges..."
 gh_ranges=$(curl -s https://api.github.com/meta)
 if [ -z "$gh_ranges" ]; then
@@ -133,7 +128,6 @@ while pgrep -x dnsmasq >/dev/null; do sleep 0.1; done
 dnsmasq --conf-file=/dev/null --user=nobody --group=nogroup --listen-address=127.0.0.1 \
     --bind-interfaces --no-resolv "${dns_servers[@]}" --address=/#/
 
-# Get host IP from default route
 HOST_IP=$(ip route | grep default | cut -d" " -f3)
 if [ -z "$HOST_IP" ]; then
     echo "ERROR: Failed to detect host IP"
@@ -143,20 +137,16 @@ fi
 HOST_NETWORK=$(echo "$HOST_IP" | sed "s/\.[0-9]*$/.0\/24/")
 echo "Host network detected as: $HOST_NETWORK"
 
-# Set up remaining iptables rules
 iptables -A INPUT -s "$HOST_NETWORK" -j ACCEPT
 iptables -A OUTPUT -d "$HOST_NETWORK" -j ACCEPT
 
-# Set default policies to DROP first
 iptables -P INPUT DROP
 iptables -P FORWARD DROP
 iptables -P OUTPUT DROP
 
-# First allow established connections for already approved traffic
 iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 iptables -A OUTPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 
-# Then allow only specific outbound traffic to allowed domains
 iptables -A OUTPUT -m set --match-set allowed-domains dst -j ACCEPT
 
 # Explicitly REJECT all other outbound traffic for immediate feedback
@@ -184,14 +174,18 @@ else
     echo "Firewall verification passed - unable to reach https://example.com as expected"
 fi
 
-if runuser -u node -- dig +short +time=3 +tries=1 example.com | grep -q .; then
-    echo "ERROR: Firewall verification failed - DNS resolved example.com"
+# Require NXDOMAIN: under pipefail, `dig | grep` let a dig failure pass as a successful block.
+dns_check=$(runuser -u node -- dig +time=3 +tries=1 example.com 2>&1 || true)
+if ! grep -q "status: NXDOMAIN" <<< "$dns_check"; then
+    echo "ERROR: Firewall verification failed - dnsmasq did not answer NXDOMAIN for example.com:"
+    echo "$dns_check"
     exit 1
 fi
+echo "Firewall verification passed - dnsmasq blocks example.com as expected"
 
 # Run as node: root DNS skips dnsmasq, so only a non-root check tests the real path.
-if ! runuser -u node -- curl --connect-timeout 5 https://api.github.com/zen >/dev/null 2>&1; then
-    echo "ERROR: Firewall verification failed - unable to reach https://api.github.com"
+if ! gh_check=$(runuser -u node -- curl -sS -o /dev/null --connect-timeout 5 https://api.github.com/zen 2>&1); then
+    echo "ERROR: Firewall verification failed - unable to reach https://api.github.com: $gh_check"
     exit 1
 else
     echo "Firewall verification passed - able to reach https://api.github.com as expected"
