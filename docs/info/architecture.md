@@ -88,7 +88,7 @@ The "Alert" dropdown offers two covers. Both fill the screen under the mouse poi
 |---|---|---|
 | Class | `SoftCover` | `NagOverlay` |
 | Look | A navy tint, with the text near the top, below the banner | Navy, with the text in the centre |
-| Opacity | 20 % by default, from 0 % to 90 % | 94 % by default, from 50 % to 100 % |
+| Opacity | 20 % by default, from 0 % to 90 % | 95 % by default, from 50 % to 100 % |
 | Mouse and keyboard | Never takes focus, and every click goes through to the window below | Blocks the mouse, and the dismiss button unlocks after 8 seconds |
 | How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close" |
 

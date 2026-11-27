@@ -24,7 +24,7 @@ namespace MidnightManager.Core
         static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
         // Above its cap a soft cover hides what the clicks reach; below its floor a full cover fades its own text yet still blocks the mouse.
         public const int DefaultSoftFullScreenOpacity = 20, MaxSoftFullScreenOpacity = 90;
-        public const int DefaultFullScreenOpacity = 94, MinFullScreenOpacity = 50;
+        public const int DefaultFullScreenOpacity = 95, MinFullScreenOpacity = 50;
 
         public string Device = "";
         public int Threshold = 65;
