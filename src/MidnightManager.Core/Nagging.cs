@@ -36,9 +36,9 @@ namespace MidnightManager.Core
         DateTime? lastNag;
         NagTier lastTier;
 
-        public int StartMinute { get; set; } = 22 * 60;
-        public int BedtimeMinute { get; set; } = 23 * 60;
-        public int StopMinute { get; set; } = 6 * 60;
+        public int StartMinute { get; set; } = 20 * 60;
+        public int BedtimeMinute { get; set; } = 21 * 60;
+        public int StopMinute { get; set; } = 5 * 60;
         public TimeSpan RampLength { get; set; } = NightLog.NeutralRamp;
         /// <summary>Minutes between nags in each tier, Gentle first.</summary>
         public int[] IntervalMinutes { get; set; } = { 30, 15, 6, 3 };

@@ -53,8 +53,8 @@ public class SettingsTests
 
     [Theory]
     [InlineData(23 * 60, 23 * 60)]
-    [InlineData(21 * 60, 22 * 60)]
-    [InlineData(6 * 60, 22 * 60)]
+    [InlineData(19 * 60, 20 * 60)]
+    [InlineData(6 * 60, 20 * 60)]
     public void IdealBedtimeStaysInsideTheNagWindow(int bedtime, int expected)
     {
         Assert.Equal(expected, Settings.Parse(new[] { "NagBedtime=" + bedtime }).NagBedtime);

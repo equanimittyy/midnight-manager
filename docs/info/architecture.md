@@ -36,7 +36,7 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 
 Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab.
 
-`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime tab: "Start nagging" (10:00 PM by default), "Ideal bedtime" (11:00 PM), and "Stop nagging at" (6:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
+`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime tab: "Start nagging" (8:00 PM by default), "Ideal bedtime" (9:00 PM), and "Stop nagging at" (5:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
 
 - **Intensity** goes linearly from 0 at the start time to 1/3 at the ideal bedtime. It then goes linearly from 1/3 to 1 ("full force") over the ramp, and it stays at 1 until the stop time.
 - **Tier** is one of four. The Gentle tier is the wind-down before the ideal bedtime. The Firm tier starts at the ideal bedtime, the Harsh tier starts halfway through the ramp, and the Relentless tier starts at the end of the ramp. If the start time and the ideal bedtime are the same, there is no Gentle phase.
@@ -51,12 +51,12 @@ With the default schedule, no history (a 2-hour ramp), and the default tier sett
 
 | Tier | Starts | Every | Alert | Sound |
 |---|---|---|---|---|
-| Gentle | 10:00 PM | 30 min | Notification | None |
-| Firm | 11:00 PM | 15 min | Banner (6 s) | Ding at 35 % |
-| Harsh | 12:00 AM | 6 min | Banner (8 s) | Phone at 55 % |
-| Relentless | 1:00 AM | 3 min | Full screen | Alarm at 75 % |
+| Gentle | 8:00 PM | 30 min | Notification | None |
+| Firm | 9:00 PM | 15 min | Banner (6 s) | Ding at 35 % |
+| Harsh | 10:00 PM | 6 min | Banner (8 s) | Phone at 55 % |
+| Relentless | 11:00 PM | 3 min | Full screen | Alarm at 75 % |
 
-Nags stop at the "stop nagging" time (6:00 AM by default). Each alert in each tier has its own built-in title and message (`NagMessages`). They get harsher with each tier, and every message shows the current time.
+Nags stop at the "stop nagging" time (5:00 AM by default). Each alert in each tier has its own built-in title and message (`NagMessages`). They get harsher with each tier, and every message shows the current time.
 
 These rules protect the user and the people near them:
 

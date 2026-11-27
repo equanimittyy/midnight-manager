@@ -52,9 +52,9 @@ namespace MidnightManager.Core
         public int Volume = 60;
 
         public bool Nag = false;
-        public int NagFrom = 22 * 60;
-        public int NagBedtime = 23 * 60;
-        public int NagTo = 6 * 60;
+        public int NagFrom = 20 * 60;
+        public int NagBedtime = 21 * 60;
+        public int NagTo = 5 * 60;
         public int NagHarshness = 50;
         // One entry per NagTier, Gentle first.
         public int[] NagIntervals = { 30, 15, 6, 3 };
