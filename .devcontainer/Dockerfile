@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   dnsutils \
   aggregate \
   jq \
+  dnsmasq-base \
   nano \
   vim \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
@@ -52,7 +53,7 @@ RUN ARCH=$(dpkg --print-architecture) && \
 
 # .NET SDK for compile checks only: the app is .NET Framework 4.8 WinForms, which cannot run on Linux.
 ARG DOTNET_CHANNEL=10.0
-# NUGET_CERT_REVOCATION_MODE: the firewall blocks the CRL/OCSP hosts, so online checks would stall every restore.
+# NUGET_CERT_REVOCATION_MODE: the firewall blocks the CRL/OCSP hosts, so online revocation checks cannot succeed.
 ENV DOTNET_ROOT=/usr/share/dotnet \
   DOTNET_CLI_TELEMETRY_OPTOUT=1 \
   DOTNET_NOLOGO=1 \

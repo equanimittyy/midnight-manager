@@ -25,19 +25,24 @@ else
 fi
 
 # First allow DNS and localhost before any restrictions
-# Allow outbound DNS
-iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
-# Allow inbound DNS responses
-iptables -A INPUT -p udp --sport 53 -j ACCEPT
-# A truncated UDP answer (a big CDN CNAME chain, such as api.nuget.org) makes the resolver retry
-# over TCP. Allow TCP DNS only to the configured nameservers, so port 53 is not open to every host.
-while read -r ns; do
-    iptables -A OUTPUT -p tcp -d "$ns" --dport 53 -j ACCEPT
-done < <(awk '$1 == "nameserver" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $2}' /etc/resolv.conf)
-# Allow outbound SSH
-iptables -A OUTPUT -p tcp --dport 22 -j ACCEPT
-# Allow inbound SSH responses
-iptables -A INPUT -p tcp --sport 22 -m state --state ESTABLISHED -j ACCEPT
+# Every DNS query except those from root (this script, Docker's embedded DNS server)
+# and nobody (dnsmasq) goes to dnsmasq, which resolves only the allowlisted domains,
+# so DNS cannot carry data to any other domain.
+resolvers=$(awk '$1 == "nameserver" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $2}' /etc/resolv.conf)
+if [ -z "$resolvers" ]; then
+    echo "ERROR: No IPv4 nameserver in /etc/resolv.conf"
+    exit 1
+fi
+iptables -t nat -N DNS_ALLOWLIST
+iptables -t nat -A DNS_ALLOWLIST -m owner --uid-owner root -j RETURN
+iptables -t nat -A DNS_ALLOWLIST -m owner --uid-owner nobody -j RETURN
+iptables -t nat -A DNS_ALLOWLIST -j REDIRECT --to-ports 53
+for proto in udp tcp; do
+    # Insert first, so queries to 127.0.0.11 reach dnsmasq before Docker's DNS rules.
+    iptables -t nat -I OUTPUT 1 -p "$proto" --dport 53 -j DNS_ALLOWLIST
+    iptables -A OUTPUT -p "$proto" --dport 53 -m owner --uid-owner root -j ACCEPT
+    iptables -A OUTPUT -p "$proto" --dport 53 -m owner --uid-owner nobody -j ACCEPT
+done
 # Allow localhost
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A OUTPUT -o lo -j ACCEPT
@@ -70,20 +75,24 @@ done < <(echo "$gh_ranges" | jq -r '(.web + .api + .git)[]' | aggregate -q)
 
 # Required hosts abort the script on any failure. Optional hosts only warn and
 # skip, so a flaky non-essential host cannot abort the firewall and kill all
-# networking. claude.ai, platform.claude.com (login) and mcp-proxy.anthropic.com
-# currently share an IP with api.anthropic.com; list them if that changes.
+# networking.
 REQUIRED_DOMAINS=(
     "api.anthropic.com"
-    "sentry.io"
-    "marketplace.visualstudio.com"
+    "claude.ai"
+    "platform.claude.com"
+)
+OPTIONAL_DOMAINS=(
+    "downloads.claude.ai"           # Native updater: version check, manifest, binary.
+    "mcp-proxy.anthropic.com"       # claude.ai connectors.
+    "marketplace.visualstudio.com"  # VS Code server: extension install and update.
     "vscode.blob.core.windows.net"
     "update.code.visualstudio.com"
-)
-# downloads.claude.ai serves the native updater's version check, manifest and binary.
-# api.nuget.org serves `dotnet restore` for packages that the image did not pre-restore.
-OPTIONAL_DOMAINS=(
-    "downloads.claude.ai"
-    "api.nuget.org"
+    # GitHub downloads, listed by name because the meta ranges do not cover codeload.
+    "codeload.github.com"
+    "raw.githubusercontent.com"
+    "objects.githubusercontent.com"
+    "release-assets.githubusercontent.com"
+    "api.nuget.org"                 # `dotnet restore` for packages the image did not pre-restore.
 )
 
 allow_domain() {
@@ -115,6 +124,15 @@ allow_domain() {
 for domain in "${REQUIRED_DOMAINS[@]}"; do allow_domain "$domain" required; done
 for domain in "${OPTIONAL_DOMAINS[@]}"; do allow_domain "$domain" optional; done
 
+dns_servers=()
+for domain in "${REQUIRED_DOMAINS[@]}" "${OPTIONAL_DOMAINS[@]}" github.com githubusercontent.com; do
+    while read -r ns; do dns_servers+=("--server=/$domain/$ns"); done <<< "$resolvers"
+done
+pkill -x dnsmasq || true
+while pgrep -x dnsmasq >/dev/null; do sleep 0.1; done
+dnsmasq --conf-file=/dev/null --user=nobody --group=nogroup --listen-address=127.0.0.1 \
+    --bind-interfaces --no-resolv "${dns_servers[@]}" --address=/#/
+
 # Get host IP from default route
 HOST_IP=$(ip route | grep default | cut -d" " -f3)
 if [ -z "$HOST_IP" ]; then
@@ -144,6 +162,19 @@ iptables -A OUTPUT -m set --match-set allowed-domains dst -j ACCEPT
 # Explicitly REJECT all other outbound traffic for immediate feedback
 iptables -A OUTPUT -j REJECT --reject-with icmp-admin-prohibited
 
+# iptables filters IPv4 only, so IPv6 would bypass the allowlist. A kernel without
+# IPv6 has no /proc/net/if_inet6, and ip6tables fails there.
+if [ -e /proc/net/if_inet6 ]; then
+    ip6tables -F
+    ip6tables -X
+    ip6tables -A INPUT -i lo -j ACCEPT
+    ip6tables -A OUTPUT -o lo -j ACCEPT
+    ip6tables -P INPUT DROP
+    ip6tables -P FORWARD DROP
+    ip6tables -P OUTPUT DROP
+    ip6tables -A OUTPUT -j REJECT --reject-with icmp6-adm-prohibited
+fi
+
 echo "Firewall configuration complete"
 echo "Verifying firewall rules..."
 if curl --connect-timeout 5 https://example.com >/dev/null 2>&1; then
@@ -153,8 +184,13 @@ else
     echo "Firewall verification passed - unable to reach https://example.com as expected"
 fi
 
-# Verify GitHub API access
-if ! curl --connect-timeout 5 https://api.github.com/zen >/dev/null 2>&1; then
+if runuser -u node -- dig +short +time=3 +tries=1 example.com | grep -q .; then
+    echo "ERROR: Firewall verification failed - DNS resolved example.com"
+    exit 1
+fi
+
+# Run as node: root DNS skips dnsmasq, so only a non-root check tests the real path.
+if ! runuser -u node -- curl --connect-timeout 5 https://api.github.com/zen >/dev/null 2>&1; then
     echo "ERROR: Firewall verification failed - unable to reach https://api.github.com"
     exit 1
 else
