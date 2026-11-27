@@ -96,12 +96,14 @@ public class NaggingTests
     }
 
     [Fact]
-    public void EveryTierHasATitleAndAMessageThatShowsTheTime()
+    public void EveryAlertInEveryTierHasATitleAndAMessageThatShowsTheTime()
     {
+        const int alerts = 4;
         foreach (NagTier tier in Enum.GetValues(typeof(NagTier)))
-        {
-            Assert.False(string.IsNullOrWhiteSpace(NagMessages.Title(tier)));
-            Assert.Contains("{time}", NagMessages.Body(tier));
-        }
+            for (int alert = 0; alert < alerts; alert++)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(NagMessages.Title(tier, alert)));
+                Assert.Contains("{time}", NagMessages.Body(tier, alert));
+            }
     }
 }

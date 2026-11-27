@@ -15,11 +15,11 @@ namespace MidnightManager
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr showWhileFocused, string text);
 
         readonly TextBox[] titles, bodies;
-        readonly (string Title, string Body) hint;
+        readonly (string Title, string Body)[] hints;
 
-        public TextDialog(string caption, string[] tabs, (string Title, string Body)[] texts, (string Title, string Body) hint, int tab)
+        public TextDialog(string caption, string[] tabs, (string Title, string Body)[] texts, (string Title, string Body)[] hints, int tab)
         {
-            this.hint = hint;
+            this.hints = hints;
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -89,8 +89,11 @@ namespace MidnightManager
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            foreach (var title in titles) SendMessage(title.Handle, SetCueBanner, new IntPtr(1), hint.Title);
-            foreach (var body in bodies) SendMessage(body.Handle, SetCueBanner, new IntPtr(1), hint.Body);
+            for (int tab = 0; tab < titles.Length; tab++)
+            {
+                SendMessage(titles[tab].Handle, SetCueBanner, new IntPtr(1), hints[tab].Title);
+                SendMessage(bodies[tab].Handle, SetCueBanner, new IntPtr(1), hints[tab].Body);
+            }
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

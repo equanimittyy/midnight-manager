@@ -22,9 +22,15 @@ namespace MidnightManager
         const string CalibrationHint = "Speak at your normal volume and watch the meter. Set the marker a little above where you peak.";
         const string FlatHint = "The microphone sends pure silence. Is it muted, or blocked under Settings > Privacy & security > Microphone?";
         const string DefaultMicrophone = "Windows default microphone";
-        const string LoudTitle = "Too loud", LoudBody = "Keep it down a little. People may be asleep.";
         static readonly string[] AlertNames = { "Notification", "Banner", "Soft full screen", "Full screen" };
-        const int SoftCoverAlert = 2, FullCoverAlert = 3;
+        const int NotificationAlert = 0, BannerAlert = 1, SoftCoverAlert = 2, FullCoverAlert = 3;
+        static readonly (string Title, string Body)[] LoudDefaults =
+        {
+            ("Too loud", "You have been loud for a while. People may be asleep."),
+            ("Too loud", "Keep it down a little. People may be asleep."),
+            ("A bit quieter", "Lower your voice a little. People nearby may be asleep."),
+            ("Too loud for this hour", "You have been loud for a while. Take a breath and keep it down."),
+        };
         const string ChooseFile = "Choose file…";
 
         Settings settings = LoadSettings();
@@ -261,7 +267,7 @@ namespace MidnightManager
                     (settings.SoftFullScreenTitle, settings.SoftFullScreenBody),
                     (settings.FullScreenTitle, settings.FullScreenBody),
                 },
-                () => (LoudTitle, LoudBody), SetLoudText);
+                () => LoudDefaults, SetLoudText);
             bannerColor = AddPalette(alerts, new Rectangle(col - 18 - 32, 59, 26, 26), "Banner colour.",
                 () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
             soundToggle = AddToggle(alerts, "Play sound", 18, 110, inner);
@@ -316,7 +322,7 @@ namespace MidnightManager
             tonight.Controls.Add(tierAlert);
             tierText = AddTextButton(tonight, new Rectangle(col - 18 - 32 - 8 - 26, 281, 26, 26), "Nag text for this tier", tierAlert,
                 () => TierTexts(tierTabs.Selected),
-                () => (NagMessages.Title((NagTier)tierTabs.Selected), NagMessages.Body((NagTier)tierTabs.Selected)), SetTierText);
+                () => TierDefaults((NagTier)tierTabs.Selected), SetTierText);
             tierBannerColor = AddPalette(tonight, new Rectangle(col - 18 - 32, 281, 26, 26), "Banner colour for this tier.",
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
 
@@ -390,12 +396,12 @@ namespace MidnightManager
 
         /// <summary>The text lists are in <see cref="AlertNames"/> order, and the dialog opens on the first alert ticked in <paramref name="alerts"/>.</summary>
         TextButton AddTextButton(Control parent, Rectangle bounds, string caption, Dropdown alerts,
-            Func<(string Title, string Body)[]> current, Func<(string Title, string Body)> hint, Action<(string Title, string Body)[]> choose)
+            Func<(string Title, string Body)[]> current, Func<(string Title, string Body)[]> hints, Action<(string Title, string Body)[]> choose)
         {
             var button = new TextButton { Bounds = bounds };
             button.Click += (s, e) =>
             {
-                using (var dialog = new TextDialog(caption, AlertNames, current(), hint(), Array.IndexOf(alerts.Checks, true)))
+                using (var dialog = new TextDialog(caption, AlertNames, current(), hints(), Array.IndexOf(alerts.Checks, true)))
                     if (dialog.ShowDialog(this) == DialogResult.OK) choose(dialog.Texts);
             };
             tips.SetToolTip(button, caption + ". Right-click to reset it.");
@@ -690,16 +696,20 @@ namespace MidnightManager
         {
             lastAlert = DateTime.Now;
             if (settings.Notification)
-                tray.ShowBalloonTip(4000, OrBuiltIn(settings.NotificationTitle, LoudTitle), OrBuiltIn(settings.NotificationBody, LoudBody), ToolTipIcon.Warning);
-            if (settings.SoftFullScreen) ShowSoftCover(OrBuiltIn(settings.SoftFullScreenTitle, LoudTitle), OrBuiltIn(settings.SoftFullScreenBody, LoudBody));
-            if (settings.FullScreen) ShowCover(OrBuiltIn(settings.FullScreenTitle, LoudTitle), OrBuiltIn(settings.FullScreenBody, LoudBody));
+                tray.ShowBalloonTip(4000, LoudTitle(NotificationAlert, settings.NotificationTitle), LoudBody(NotificationAlert, settings.NotificationBody), ToolTipIcon.Warning);
+            if (settings.SoftFullScreen) ShowSoftCover(LoudTitle(SoftCoverAlert, settings.SoftFullScreenTitle), LoudBody(SoftCoverAlert, settings.SoftFullScreenBody));
+            if (settings.FullScreen) ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
         }
 
-        void FlashLoudBanner() => banner.Flash(OrBuiltIn(settings.BannerTitle, LoudTitle), OrBuiltIn(settings.BannerBody, LoudBody),
+        void FlashLoudBanner() => banner.Flash(LoudTitle(BannerAlert, settings.BannerTitle), LoudBody(BannerAlert, settings.BannerBody),
             ColorTranslator.FromHtml(settings.BannerColor), LoudBannerHold);
+
+        static string LoudTitle(int alert, string custom) => OrBuiltIn(custom, LoudDefaults[alert].Title);
+
+        static string LoudBody(int alert, string custom) => OrBuiltIn(custom, LoudDefaults[alert].Body);
 
         TimeSpan AlertLength()
         {
@@ -764,10 +774,12 @@ namespace MidnightManager
         {
             int index = (int)tier;
             if (settings.NagNotifications[index])
-                tray.ShowBalloonTip(8000, NagTitle(tier, settings.NagNotificationTitles), NagBody(tier, settings.NagNotificationBodies),
+                tray.ShowBalloonTip(8000, NagTitle(tier, NotificationAlert, settings.NagNotificationTitles), NagBody(tier, NotificationAlert, settings.NagNotificationBodies),
                     tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
-            if (settings.NagSoftFullScreens[index]) ShowSoftCover(NagTitle(tier, settings.NagSoftFullScreenTitles), NagBody(tier, settings.NagSoftFullScreenBodies));
-            if (settings.NagFullScreens[index]) ShowCover(NagTitle(tier, settings.NagFullScreenTitles), NagBody(tier, settings.NagFullScreenBodies));
+            if (settings.NagSoftFullScreens[index])
+                ShowSoftCover(NagTitle(tier, SoftCoverAlert, settings.NagSoftFullScreenTitles), NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies));
+            if (settings.NagFullScreens[index])
+                ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies));
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index]) FlashNagBanner(tier);
 
@@ -796,12 +808,12 @@ namespace MidnightManager
             if (checks[SoftCoverAlert] && checks[FullCoverAlert]) checks[softBefore ? SoftCoverAlert : FullCoverAlert] = false;
         }
 
-        void FlashNagBanner(NagTier tier) => banner.Flash(NagTitle(tier, settings.NagBannerTitles), NagBody(tier, settings.NagBannerBodies),
+        void FlashNagBanner(NagTier tier) => banner.Flash(NagTitle(tier, BannerAlert, settings.NagBannerTitles), NagBody(tier, BannerAlert, settings.NagBannerBodies),
             ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier));
 
-        static string NagTitle(NagTier tier, string[] titles) => OrBuiltIn(titles[(int)tier], NagMessages.Title(tier));
+        static string NagTitle(NagTier tier, int alert, string[] titles) => OrBuiltIn(titles[(int)tier], NagMessages.Title(tier, alert));
 
-        static string NagBody(NagTier tier, string[] bodies) => OrBuiltIn(bodies[(int)tier], NagMessages.Body(tier));
+        static string NagBody(NagTier tier, int alert, string[] bodies) => OrBuiltIn(bodies[(int)tier], NagMessages.Body(tier, alert));
 
         void SetTierBannerColor(string hex)
         {
@@ -820,12 +832,15 @@ namespace MidnightManager
             (settings.NagFullScreenTitles[tier], settings.NagFullScreenBodies[tier]),
         };
 
+        static (string Title, string Body)[] TierDefaults(NagTier tier) =>
+            AlertNames.Select((name, alert) => (NagMessages.Title(tier, alert), NagMessages.Body(tier, alert))).ToArray();
+
         void SetTierText((string Title, string Body)[] texts)
         {
             var tier = (NagTier)tierTabs.Selected;
             int index = (int)tier;
-            (settings.NagNotificationTitles[index], settings.NagNotificationBodies[index]) = texts[0];
-            (settings.NagBannerTitles[index], settings.NagBannerBodies[index]) = texts[1];
+            (settings.NagNotificationTitles[index], settings.NagNotificationBodies[index]) = texts[NotificationAlert];
+            (settings.NagBannerTitles[index], settings.NagBannerBodies[index]) = texts[BannerAlert];
             (settings.NagSoftFullScreenTitles[index], settings.NagSoftFullScreenBodies[index]) = texts[SoftCoverAlert];
             (settings.NagFullScreenTitles[index], settings.NagFullScreenBodies[index]) = texts[FullCoverAlert];
             SaveSettings();
@@ -835,8 +850,8 @@ namespace MidnightManager
 
         void SetLoudText((string Title, string Body)[] texts)
         {
-            (settings.NotificationTitle, settings.NotificationBody) = texts[0];
-            (settings.BannerTitle, settings.BannerBody) = texts[1];
+            (settings.NotificationTitle, settings.NotificationBody) = texts[NotificationAlert];
+            (settings.BannerTitle, settings.BannerBody) = texts[BannerAlert];
             (settings.SoftFullScreenTitle, settings.SoftFullScreenBody) = texts[SoftCoverAlert];
             (settings.FullScreenTitle, settings.FullScreenBody) = texts[FullCoverAlert];
             SaveSettings();
