@@ -31,3 +31,9 @@ powershell -ExecutionPolicy Bypass -File src\build.ps1
 ```
 
 The installer is written to `src\installer\Output\`.
+
+To run the app without the installer, first quit the installed app from its tray menu. Only one copy of the app runs at a time, so a second copy only opens the window of the copy that already runs. Then run:
+
+```powershell
+dotnet run --project src\MidnightManager
+```
