@@ -1,3 +1,7 @@
+# Windows checkouts write CRLF and the Linux container does not convert it back,
+# so without this rule container git shows every line of every file as changed.
+* text=auto
+
 # Shell scripts run inside the Linux dev container. A CRLF checkout on Windows
 # breaks the shebang line, so the firewall script and hooks fail to start.
 *.sh text eol=lf
