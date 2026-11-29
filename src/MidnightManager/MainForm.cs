@@ -145,7 +145,7 @@ namespace MidnightManager
         void BuildWindow()
         {
             const int M = 20, Gap = 14, Col = 360, Right = M + Col + Gap, Top = 126;
-            const int RulesHeight = 226, AlertsHeight = 238, PageHeight = RulesHeight + Gap + AlertsHeight;
+            const int RulesHeight = 262, AlertsHeight = 238, PageHeight = RulesHeight + Gap + AlertsHeight;
             const int ButtonHeight = 42, LeftHeight = PageHeight - ButtonHeight - Gap;
 
             SuspendLayout();
@@ -308,12 +308,6 @@ namespace MidnightManager
             var tonight = new Card { Bounds = new Rectangle(m, 0, col, leftHeight) };
             page.Controls.Add(tonight);
             Caption(tonight, "TONIGHT", 18, 16);
-            counterToggle = AddToggle(tonight, "Overtime counter", 100, 9, 170);
-            tips.SetToolTip(counterToggle, "A counter in the top-right corner of the screen: the time until your ideal bedtime, then the time past it.");
-            counterColor = AddPalette(tonight, new Rectangle(col - 18 - 26 - 8 - 26, 10, 26, 26), "Counter colour before the ideal bedtime.",
-                () => settings.NagCounterColor, () => Settings.DefaultNagCounterColor, hex => SetCounterColor(ref settings.NagCounterColor, hex));
-            overtimeColor = AddPalette(tonight, new Rectangle(col - 18 - 26, 10, 26, 26), "Counter colour after the ideal bedtime.",
-                () => settings.NagOvertimeColor, () => Settings.DefaultNagOvertimeColor, hex => SetCounterColor(ref settings.NagOvertimeColor, hex));
             nagReadout = new Readout { Bounds = new Rectangle(18, 32, inner, 60) };
             tonight.Controls.Add(nagReadout);
             nagBar = new SegmentBar { Bounds = new Rectangle(18, 104, inner, 34) };
@@ -375,18 +369,25 @@ namespace MidnightManager
             page.Controls.Add(schedule);
             Caption(schedule, "SCHEDULE", 18, 16);
             nagToggle = AddToggle(schedule, "Nag me to go to bed", 120, 9, col - 18 - 120);
-            Divider(schedule, 18, 48, inner);
-            Note(schedule, "Start nagging", 18, 66);
-            nagFrom = AddStepper(schedule, col - 18 - 140, 60, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Ideal bedtime", 18, 106);
-            nagBedtime = AddStepper(schedule, col - 18 - 140, 100, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Stop nagging at", 18, 146);
-            nagTo = AddStepper(schedule, col - 18 - 140, 140, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Harshness", 18, 188);
-            harshness = new Slider { Bounds = new Rectangle(100, 181, col - 18 - 100 - 50, 30) };
+            // Added before the switch, so they sit on top of its row, just left of the 40 px switch at its right end.
+            counterColor = AddPalette(schedule, new Rectangle(col - 18 - 40 - 8 - 26 - 8 - 26, 42, 26, 26), "Counter colour before the ideal bedtime.",
+                () => settings.NagCounterColor, () => Settings.DefaultNagCounterColor, hex => SetCounterColor(ref settings.NagCounterColor, hex));
+            overtimeColor = AddPalette(schedule, new Rectangle(col - 18 - 40 - 8 - 26, 42, 26, 26), "Counter colour after the ideal bedtime.",
+                () => settings.NagOvertimeColor, () => Settings.DefaultNagOvertimeColor, hex => SetCounterColor(ref settings.NagOvertimeColor, hex));
+            counterToggle = AddToggle(schedule, "Overtime counter", 120, 41, col - 18 - 120);
+            tips.SetToolTip(counterToggle, "A counter in the top-right corner of the screen: the time until your ideal bedtime, then the time past it.");
+            Divider(schedule, 18, 84, inner);
+            Note(schedule, "Start nagging", 18, 102);
+            nagFrom = AddStepper(schedule, col - 18 - 140, 96, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Ideal bedtime", 18, 142);
+            nagBedtime = AddStepper(schedule, col - 18 - 140, 136, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Stop nagging at", 18, 182);
+            nagTo = AddStepper(schedule, col - 18 - 140, 176, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            Note(schedule, "Harshness", 18, 224);
+            harshness = new Slider { Bounds = new Rectangle(100, 217, col - 18 - 100 - 50, 30) };
             harshness.Changed += SettingChanged;
             schedule.Controls.Add(harshness);
-            harshnessValue = ValueLabel(schedule, col - 18 - 48, 181, 48, 30);
+            harshnessValue = ValueLabel(schedule, col - 18 - 48, 217, 48, 30);
             tips.SetToolTip(harshness, "How much a late night speeds up the nags on the nights after it.");
 
             var ladder = new Card { Bounds = new Rectangle(right, rulesHeight + gap, col, alertsHeight) };

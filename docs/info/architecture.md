@@ -66,7 +66,7 @@ These rules protect the user and the people near them:
 
 ### Overtime counter
 
-The "Overtime counter" switch in the title row of the Tonight card shows a small counter (`OvertimeCounter`) in the top-right corner of the screen. The switch is on by default. The counter shows only while nags are active: nagging is on, the app is not paused, and the time is inside the nag window.
+The "Overtime counter" switch, under the "Nag me to go to bed" switch in the Schedule card, shows a small counter (`OvertimeCounter`) in the top-right corner of the screen. The switch is on by default. The counter shows only while nags are active: nagging is on, the app is not paused, and the time is inside the nag window.
 
 - Before the ideal bedtime, the counter shows the time that is left, for example "Bedtime in 42 min", in white. It rounds up, so it never shows 0 minutes while the ideal bedtime is still ahead.
 - From the ideal bedtime, it shows the time past the ideal bedtime, for example "1 h 12 min past bedtime", in bright red (`#FF3B30`).

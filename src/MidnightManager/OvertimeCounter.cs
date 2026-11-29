@@ -15,7 +15,7 @@ namespace MidnightManager
         const int ExTopMost = 0x8, ExTransparent = 0x20, ExToolWindow = 0x80, ExNoActivate = 0x08000000;
         // Near black, so the antialiased edge of the dark outline blends into it without a light fringe.
         static readonly Color Key = Color.FromArgb(1, 2, 3);
-        static readonly float FontPixels = 10 * 96 / 72f * Theme.Scale, Edge = FontPixels * 0.2f;
+        static readonly float FontPixels = 12 * 96 / 72f * Theme.Scale, Edge = FontPixels * 0.2f;
         static readonly int Pad = (int)Math.Ceiling(Edge);
 
         string text = "";
