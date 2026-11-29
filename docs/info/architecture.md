@@ -26,7 +26,7 @@ The microphone path has four steps:
 3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires on a loud reading when the bucket is full and the pause after the previous alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
 
 The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the user closes the cover and the pause has passed. When the banner shows instead of the cover, as described in [Full-screen covers](#full-screen-covers), the alert lasts as long as the banner.
-4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default), the opacity of the cover, and a title and message for each alert, which replace that alert's built-in text (`LoudDefaults` in `MainForm`). The text dialog has one tab for each alert and opens on the first ticked alert.
+4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default). In the [alert editor](#alert-editor), the user can set a title, a message, and a position for each alert, and the opacity of each cover. Custom text replaces that alert's built-in text (`LoudDefaults` in `MainForm`).
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -43,7 +43,7 @@ Bedtime nagging is off by default. The user turns it on with the "Nag me to go t
 - **Gap** to the next nag is the interval of the current tier. The user sets it for each tier with the "Every" stepper on the Bedtime tab, in whole minutes, at least 1 minute (30, 15, 6, and 3 minutes by default). Like the quiet-hours timing steppers, it takes a typed value on a double-click. A new tier nags at once, so the first nag of each tier comes at the tier's start time instead of at the end of the previous tier's longer gap. The "next nag" time in the window is therefore exact.
 - **Ramp** comes from the user's recent nights, from 30 minutes to 4 hours (see [Habit](#habit)). The user does not set it.
 
-The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime tab, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour, and a tier that shows a cover also has a cover opacity. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier can also have its own title and message for each of its alerts, in the same tabbed text dialog, so the notification, the banner, and the cover can show different text.
+The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime tab, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier also has its own title, message, and position for each of its alerts, and its own opacity for each cover, in the same [alert editor](#alert-editor). So the notification, the banner, and the cover can show different text.
 
 The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier. A click on a banner hides it at once. The banner never takes focus, so the click does not take focus from the app below it.
 
@@ -87,8 +87,8 @@ The "Alert" dropdown offers two covers. Both fill the screen under the mouse poi
 | | Soft full screen | Full screen |
 |---|---|---|
 | Class | `SoftCover` | `NagOverlay` |
-| Look | A navy tint, with the text near the top, below the banner | Navy, with the text in the centre |
-| Opacity | 20 % by default, from 0 % to 90 % | 95 % by default, from 50 % to 100 % |
+| Look | A navy tint, with the text near the top by default | Navy, with the text and the "Close" button in the centre by default |
+| Opacity | 20 % by default, from 0 % to 100 % | 95 % by default, from 1 % to 100 % |
 | Mouse and keyboard | Never takes focus, and every click goes through to the window below | Blocks the mouse, and the dismiss button unlocks after 8 seconds |
 | How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close" |
 
@@ -96,12 +96,27 @@ While a full-screen app, such as a game or a full-screen video, is in front, the
 
 `SoftCover` is a layered window with per-pixel alpha, because `Form.Opacity` would fade the text along with the tint. The text has a dark outline, because a light tint does not darken a bright window enough for white text.
 
-When a cover is ticked, the opacity button (the Lucide `contrast` icon) shows next to the text button. It opens a dialog with a slider for the opacity of the ticked cover. Quiet hours and each nag tier keep their own opacity for each cover. After a change, the soft cover shows once as a preview. The full cover does not, because it holds the screen for 8 seconds.
+The "Full screen" cover stops at 1 %, because `NagOverlay` uses `Form.Opacity`, which fades the text and the "Close" button along with the tint. So the cover never becomes fully invisible while it holds the screen. The soft cover has no limit. At 100 %, it hides the windows that its clicks go through to, but it ends by itself after 8 seconds.
 
-The opacity ranges protect the user:
+## Alert editor
 
-- **Soft full screen** stops at 90 %, because the clicks go through to windows that the tint hides.
-- **Full screen** starts at 50 %, because `NagOverlay` uses `Form.Opacity`, which fades the text and the "Close" button along with the tint. A cover that is almost invisible still blocks the mouse.
+The text button (the Lucide `type` icon) opens `AlertEditor`, a small panel above every window, at the bottom right of the screen. The panel has one tab for each alert and opens on the first ticked alert. Each tab has a title and a message, and the two cover tabs also have the opacity of that cover. An empty box means the built-in text, which the box shows greyed out. Quiet hours and each nag tier have their own values.
+
+While the panel is open, the real alert of the selected tab shows on the same screen and follows each keystroke and each move of the opacity slider. The previews are separate instances of `AlertBanner`, `SoftCover`, and `NagOverlay` in an edit mode, so the same code draws the preview and the alert. In the edit mode, a preview does not fade out, does not take focus, and does not count down. The notification has no preview, because Windows places it.
+
+The user drags the banner, or the text block of a cover, to move it (`PreviewDrag`). The text block of the full cover includes the "Close" button. A dashed outline shows the text block of each cover. The soft cover also gives the block a faint fill, because a layered window takes a click only on a pixel whose alpha is above zero. In the preview, the "Close" button stays locked, as when the cover first shows, and the disabled button lets the drag through to the cover.
+
+A position is two fractions of the free space around the block (`Placement` in `src/MidnightManager.Core/Placement.cs`): 0 is flush left or top, 1 is flush right or bottom, and 0.5 is the centre. So an alert stays fully on the screen on any monitor and for any length of text. The banner moves inside the working area, so it never goes under the taskbar. The text of a cover moves inside the whole screen.
+
+| Alert | Default position |
+|---|---|
+| Banner | Centred, 4 % of the free height from the top |
+| Soft full screen | Centred, 18 % of the free height from the top |
+| Full screen | The centre of the screen |
+
+The banner always has the same size. Its title is one line, and its message wraps to two lines. Text that does not fit ends with an ellipsis (…).
+
+"Save" keeps the changes, and "Cancel" or Esc drops them. "Reset to default" on the text button resets the text, the positions, and the opacities of quiet hours or of the selected tier.
 
 ## Sounds
 
@@ -138,7 +153,6 @@ The selected microphone is stored by its name. If that microphone is not connect
 |---|---|---|
 | Lucide icon `palette`, the colour buttons | ISC | `PaletteButton` in `src/MidnightManager/Controls.cs` |
 | Lucide icon `type`, the text buttons | ISC, and MIT because it comes from Feather | `TextButton` in `src/MidnightManager/Controls.cs` |
-| Lucide icon `contrast`, the opacity buttons | ISC | `OpacityButton` in `src/MidnightManager/Controls.cs` |
 | Cinzel Bold "M", in the app mark | SIL Open Font License | `MoonGlyph.cs` and `src/tools/make_icon.py` |
 | The six alert sounds, from SFX Kit by Wyzowl | CC0 1.0 | `src/MidnightManager/sounds/`, embedded in the `.exe` |
 

@@ -1,7 +1,7 @@
 Midnight Manager includes the following third-party material.
 
 ------------------------------------------------------------------------
-Lucide icons: "palette", "type", and "contrast" (https://lucide.dev)
+Lucide icons: "palette" and "type" (https://lucide.dev)
 ------------------------------------------------------------------------
 
 ISC License

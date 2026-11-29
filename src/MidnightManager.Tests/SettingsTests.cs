@@ -93,13 +93,22 @@ public class SettingsTests
     {
         var settings = Settings.Parse(new[]
         {
-            "SoftFullScreenOpacity=100", "FullScreenOpacity=0",
-            "NagSoftFullScreenOpacities=-5,0,90,95", "NagFullScreenOpacities=10,50,100,150",
+            "SoftFullScreenOpacity=150", "FullScreenOpacity=0",
+            "NagSoftFullScreenOpacities=-5,0,100,150", "NagFullScreenOpacities=-5,1,100,150",
         });
-        Assert.Equal(Settings.MaxSoftFullScreenOpacity, settings.SoftFullScreenOpacity);
-        Assert.Equal(Settings.MinFullScreenOpacity, settings.FullScreenOpacity);
-        Assert.Equal(new[] { 0, 0, 90, 90 }, settings.NagSoftFullScreenOpacities);
-        Assert.Equal(new[] { 50, 50, 100, 100 }, settings.NagFullScreenOpacities);
+        Assert.Equal(100, settings.SoftFullScreenOpacity);
+        Assert.Equal(1, settings.FullScreenOpacity);
+        Assert.Equal(new[] { 0, 0, 100, 100 }, settings.NagSoftFullScreenOpacities);
+        Assert.Equal(new[] { 1, 1, 100, 100 }, settings.NagFullScreenOpacities);
+    }
+
+    [Fact]
+    public void PositionsStayOnTheScreen()
+    {
+        var settings = Settings.Parse(new[] { "BannerX=-1", "FullScreenY=2", "NagSoftFullScreenYs=-0.5,0,1,1.5" });
+        Assert.Equal(0, settings.BannerX);
+        Assert.Equal(1, settings.FullScreenY);
+        Assert.Equal(new[] { 0.0, 0, 1, 1 }, settings.NagSoftFullScreenYs);
     }
 
     [Fact]

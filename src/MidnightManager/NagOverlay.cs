@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using MidnightManager.Core;
 
 namespace MidnightManager
 {
@@ -11,45 +13,106 @@ namespace MidnightManager
     sealed class NagOverlay : Form
     {
         const int LockSeconds = 8;
+        const int ExNoActivate = 0x08000000;
+        // Painted rather than in labels, so the text wraps exactly as it was measured for the block.
+        const TextFormatFlags TextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 
-        readonly Label title = new Label { ForeColor = Color.White, Font = Theme.Bold(40f), TextAlign = ContentAlignment.BottomCenter };
-        readonly Label message = new Label { ForeColor = Theme.Text, Font = Theme.Regular(16f), TextAlign = ContentAlignment.TopCenter };
+        readonly Font titleFont = Theme.Bold(40f), messageFont = Theme.Regular(16f);
         readonly FlatButton dismiss = new FlatButton { Primary = true, Font = Theme.Bold(11f) };
         readonly Timer countdown = new Timer { Interval = 1000 };
+        readonly bool editing;
+        string title = "", message = "";
+        double x, y;
+        Rectangle block, titleArea, messageArea;
         int secondsLeft;
 
-        public NagOverlay()
+        public event Action<double, double> Moved;
+
+        public NagOverlay(bool editing = false)
         {
+            this.editing = editing;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
+            DoubleBuffered = true;
             BackColor = Theme.Background;
-            Controls.Add(title);
-            Controls.Add(message);
             Controls.Add(dismiss);
             dismiss.Click += (s, e) => { if (secondsLeft == 0) Close(); };
             countdown.Tick += (s, e) => Count();
+            if (editing)
+                new PreviewDrag(this, () => RectangleToScreen(block), () => Bounds, (x, y) =>
+                {
+                    (this.x, this.y) = (x, y);
+                    Arrange();
+                    Moved?.Invoke(x, y);
+                });
         }
 
-        public void Present(string headline, string body, int opacity)
+        protected override bool ShowWithoutActivation => editing;
+
+        protected override CreateParams CreateParams
         {
-            Opacity = opacity / 100.0;
-            Bounds = Screen.FromPoint(Cursor.Position).Bounds;
-            title.Text = headline;
-            message.Text = body;
+            get
+            {
+                var parameters = base.CreateParams;
+                if (editing) parameters.ExStyle |= ExNoActivate;
+                return parameters;
+            }
+        }
 
-            int width = Width, middle = Height / 2;
-            title.SetBounds(0, middle - (int)(150 * Theme.Scale), width, (int)(110 * Theme.Scale));
-            message.SetBounds(0, middle - (int)(30 * Theme.Scale), width, (int)(80 * Theme.Scale));
-            int buttonWidth = (int)(280 * Theme.Scale), buttonHeight = (int)(48 * Theme.Scale);
-            dismiss.SetBounds((width - buttonWidth) / 2, middle + (int)(70 * Theme.Scale), buttonWidth, buttonHeight);
-
+        public void Present(string headline, string body, int opacity, double x, double y)
+        {
+            Fill(Screen.FromPoint(Cursor.Position), headline, body, opacity, x, y);
             secondsLeft = LockSeconds + 1;
             Count();
             countdown.Start();
             Show();
             Activate();
+        }
+
+        /// <summary>The button stays locked, so the preview shows the cover as it first appears, and a disabled button lets the drag through.</summary>
+        public void ShowStill(Screen screen, string headline, string body, int opacity, double x, double y)
+        {
+            Fill(screen, headline, body, opacity, x, y);
+            secondsLeft = LockSeconds + 1;
+            Count();
+            if (!Visible) Show();
+        }
+
+        void Fill(Screen screen, string headline, string body, int opacity, double x, double y)
+        {
+            (title, message, this.x, this.y) = (headline, body, x, y);
+            Opacity = opacity / 100.0;
+            Bounds = screen.Bounds;
+            Arrange();
+        }
+
+        void Arrange()
+        {
+            var wrap = new Size(Width * 4 / 5, Height);
+            var titleSize = TextRenderer.MeasureText(title, titleFont, wrap, TextFlags);
+            var messageSize = TextRenderer.MeasureText(message, messageFont, wrap, TextFlags);
+            int margin = (int)(12 * Theme.Scale), gap = (int)(8 * Theme.Scale), buttonGap = (int)(40 * Theme.Scale);
+            int buttonWidth = (int)(280 * Theme.Scale), buttonHeight = (int)(48 * Theme.Scale);
+            int width = Math.Max(buttonWidth, Math.Max(titleSize.Width, messageSize.Width));
+            var size = new Size(width + 2 * margin, titleSize.Height + gap + messageSize.Height + buttonGap + buttonHeight + 2 * margin);
+            block = new Rectangle(Placement.Place(size, ClientRectangle, x, y), size);
+
+            titleArea = new Rectangle(block.X + margin, block.Y + margin, width, titleSize.Height);
+            messageArea = new Rectangle(titleArea.X, titleArea.Bottom + gap, width, messageSize.Height);
+            dismiss.SetBounds(block.X + (block.Width - buttonWidth) / 2, messageArea.Bottom + buttonGap, buttonWidth, buttonHeight);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            TextRenderer.DrawText(e.Graphics, title, titleFont, titleArea, Color.White, TextFlags);
+            TextRenderer.DrawText(e.Graphics, message, messageFont, messageArea, Theme.Text, TextFlags);
+            if (editing)
+                using (var edge = new Pen(Theme.Muted, Theme.Scale) { DashStyle = DashStyle.Dash })
+                    e.Graphics.DrawRectangle(edge, block.X, block.Y, block.Width - 1, block.Height - 1);
         }
 
         void Count()

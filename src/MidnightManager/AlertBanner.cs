@@ -2,12 +2,13 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using MidnightManager.Core;
 
 namespace MidnightManager
 {
     /// <summary>
-    /// A strip at the top of the screen, above every window. It never takes focus, even when clicked, so it cannot
-    /// interrupt typing or drop a full-screen game to the desktop. It fades out by itself, or a click hides it at once.
+    /// A strip above every window. It never takes focus, even when clicked, so it cannot interrupt typing or drop a
+    /// full-screen game to the desktop. It fades out by itself, or a click hides it at once.
     /// </summary>
     sealed class AlertBanner : Form
     {
@@ -21,10 +22,13 @@ namespace MidnightManager
         Color color;
         DateTime shownAt;
         TimeSpan hold;
+        Rectangle area;
+
+        public event Action<double, double> Moved;
 
         public static TimeSpan Length(TimeSpan hold) => FadeIn + hold + FadeOut;
 
-        public AlertBanner()
+        public AlertBanner(bool editing = false)
         {
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -33,11 +37,18 @@ namespace MidnightManager
             Opacity = 0;
             Size = new Size((int)(560 * Theme.Scale), (int)(104 * Theme.Scale));
             fade.Tick += (s, e) => Animate();
-            Click += (s, e) =>
-            {
-                fade.Stop();
-                Hide();
-            };
+            if (editing)
+                new PreviewDrag(this, () => Bounds, () => area, (x, y) =>
+                {
+                    Location = Placement.Place(Size, area, x, y);
+                    Moved?.Invoke(x, y);
+                });
+            else
+                Click += (s, e) =>
+                {
+                    fade.Stop();
+                    Hide();
+                };
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -58,19 +69,31 @@ namespace MidnightManager
             Theme.StyleWindow(Handle);
         }
 
-        public void Flash(string title, string message, Color color, TimeSpan hold)
+        public void Flash(string title, string message, Color color, TimeSpan hold, double x, double y)
+        {
+            this.hold = hold;
+            Place(Screen.FromPoint(Cursor.Position), title, message, color, x, y);
+            shownAt = DateTime.Now;
+            Opacity = 0.05;
+            if (!Visible) Show();
+            fade.Start();
+        }
+
+        public void ShowStill(Screen screen, string title, string message, Color color, double x, double y)
+        {
+            Place(screen, title, message, color, x, y);
+            Opacity = FullOpacity;
+            if (!Visible) Show();
+        }
+
+        void Place(Screen screen, string title, string message, Color color, double x, double y)
         {
             this.title = title;
             this.message = message;
             this.color = color;
-            this.hold = hold;
-            var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + (int)(40 * Theme.Scale));
-            shownAt = DateTime.Now;
-            Opacity = 0.05;
-            if (!Visible) Show();
+            area = screen.WorkingArea;
+            Location = Placement.Place(Size, area, x, y);
             Invalidate();
-            fade.Start();
         }
 
         void Animate()
@@ -109,12 +132,14 @@ namespace MidnightManager
             using (var tile = new SolidBrush(Color.FromArgb(50, Color.White)))
                 MoonGlyph.Paint(g, icon, tile, MoonGlyph.Gold);
 
-            int x = (int)(icon.Right + h * 0.2f);
-            TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, 0, Width - x, (int)(h * 0.58f)), Color.White,
-                TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, message, messageFont, new Rectangle(x, (int)(h * 0.6f), Width - x - (int)(h * 0.2f), (int)(h * 0.36f)),
+            int x = (int)(icon.Right + h * 0.2f), width = Width - x - (int)(h * 0.2f);
+            TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, (int)(h * 0.1f), width, (int)(h * 0.4f)), Color.White,
+                TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            // TextBoxControl hides a partly visible last line, so the ellipsis lands on the last line that fits.
+            TextRenderer.DrawText(g, message, messageFont, new Rectangle(x, (int)(h * 0.52f), width, (int)(h * 0.4f)),
                 Color.FromArgb(232, 232, 245),
-                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis);
         }
     }
 }

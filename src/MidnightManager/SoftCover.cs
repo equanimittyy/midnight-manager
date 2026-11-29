@@ -3,15 +3,17 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using MidnightManager.Core;
 
 namespace MidnightManager
 {
     /// <summary>
-    /// A tint over the whole screen with the text near the top. Unlike NagOverlay it never takes focus and
-    /// lets every click through, so the user cannot close it and it fades out by itself. It is a per-pixel alpha
-    /// layered window, because Form.Opacity would fade the text along with the tint.
+    /// A tint over the whole screen with a block of text. Unlike NagOverlay it never takes focus and lets every click
+    /// through, so the user cannot close it and it fades out by itself. It is a per-pixel alpha layered window, because
+    /// Form.Opacity would fade the text along with the tint.
     /// </summary>
     sealed class SoftCover : Form
     {
@@ -20,16 +22,31 @@ namespace MidnightManager
         static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), Hold = TimeSpan.FromSeconds(8), FadeOut = TimeSpan.FromMilliseconds(600);
 
         readonly Timer fade = new Timer { Interval = 25 };
+        readonly bool editing;
         DateTime shownAt;
+        string title = "", body = "";
+        int opacity;
+        double x, y;
+        Rectangle block;
+
+        public event Action<double, double> Moved;
 
         public static TimeSpan Length => FadeIn + Hold + FadeOut;
 
-        public SoftCover()
+        public SoftCover(bool editing = false)
         {
+            this.editing = editing;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             fade.Tick += (s, e) => Animate();
+            if (editing)
+                new PreviewDrag(this, () => RectangleToScreen(block), () => Bounds, (x, y) =>
+                {
+                    (this.x, this.y) = (x, y);
+                    Draw(255);
+                    Moved?.Invoke(x, y);
+                });
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -39,20 +56,37 @@ namespace MidnightManager
             get
             {
                 var parameters = base.CreateParams;
-                parameters.ExStyle |= ExTopMost | ExTransparent | ExToolWindow | ExLayered | ExNoActivate;
+                parameters.ExStyle |= ExTopMost | ExToolWindow | ExLayered | ExNoActivate | (editing ? 0 : ExTransparent);
                 return parameters;
             }
         }
 
-        public void Present(string title, string body, int opacity)
+        public void Present(string title, string body, int opacity, double x, double y)
         {
-            var screen = Screen.FromPoint(Cursor.Position);
-            Bounds = screen.Bounds;
-            using (var frame = Render(screen, title, body, opacity))
-                SetFrame(frame);
+            Fill(Screen.FromPoint(Cursor.Position), title, body, opacity, x, y);
+            Draw(0);
             shownAt = DateTime.Now;
             if (!Visible) Show();
             fade.Start();
+        }
+
+        public void ShowStill(Screen screen, string title, string body, int opacity, double x, double y)
+        {
+            Fill(screen, title, body, opacity, x, y);
+            Draw(255);
+            if (!Visible) Show();
+        }
+
+        void Fill(Screen screen, string title, string body, int opacity, double x, double y)
+        {
+            (this.title, this.body, this.opacity, this.x, this.y) = (title, body, opacity, x, y);
+            Bounds = screen.Bounds;
+        }
+
+        void Draw(byte alpha)
+        {
+            using (var frame = Render())
+                SetFrame(frame, alpha);
         }
 
         void Animate()
@@ -71,46 +105,66 @@ namespace MidnightManager
             Hide();
         }
 
-        static Bitmap Render(Screen screen, string title, string body, int opacity)
+        Bitmap Render()
         {
-            var bounds = screen.Bounds;
-            var frame = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+            const float TitlePoints = 30, BodyPoints = 15;
+            var frame = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(frame))
+            using (var titlePath = TextPath(title, "Segoe UI Semibold", TitlePoints, 0))
+            using (var bodyPath = TextPath(body, "Segoe UI", BodyPoints, titlePath.GetBounds().Bottom + 10 * Theme.Scale))
+            using (var shift = new Matrix())
             {
                 g.Clear(Color.FromArgb(opacity * 255 / 100, Theme.Background));
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
 
-                // Below the banner, which sits at the top of the working area, so both can show at once.
-                float top = screen.WorkingArea.Top - bounds.Top + 176 * Theme.Scale;
-                float width = bounds.Width * 0.8f, left = (bounds.Width - width) / 2;
-                top = Outlined(g, title, "Segoe UI Semibold", 30, Color.White, new RectangleF(left, top, width, bounds.Height));
-                Outlined(g, body, "Segoe UI", 15, Theme.Text, new RectangleF(left, top + 10 * Theme.Scale, width, bounds.Height));
+                // A text with no glyph outlines, such as emoji, gives an empty path, whose bounds would pull the block to the corner.
+                var text = new[] { titlePath, bodyPath }.Where(path => path.PointCount > 0).Select(path => path.GetBounds())
+                    .DefaultIfEmpty().Aggregate(RectangleF.Union);
+                int margin = (int)(12 * Theme.Scale);
+                var size = new Size((int)Math.Ceiling(text.Width) + 2 * margin, (int)Math.Ceiling(text.Height) + 2 * margin);
+                block = new Rectangle(Placement.Place(size, ClientRectangle, x, y), size);
+                shift.Translate(block.X + margin - text.X, block.Y + margin - text.Y);
+                titlePath.Transform(shift);
+                bodyPath.Transform(shift);
+
+                // The faint fill also gives the block pixels above zero alpha, which a layered window needs to take a click.
+                if (editing)
+                    using (var fill = new SolidBrush(Color.FromArgb(24, Color.White)))
+                    using (var edge = new Pen(Color.FromArgb(160, Color.White), Theme.Scale) { DashStyle = DashStyle.Dash })
+                    {
+                        g.FillRectangle(fill, block);
+                        g.DrawRectangle(edge, block.X, block.Y, block.Width - 1, block.Height - 1);
+                    }
+                Outlined(g, titlePath, TitlePoints, Color.White);
+                Outlined(g, bodyPath, BodyPoints, Theme.Text);
             }
             return frame;
         }
 
-        /// <summary>
-        /// Draws centred text with a dark outline, because a light tint does not darken a bright window enough for plain
-        /// white text. Returns the bottom of the text.
-        /// </summary>
-        static float Outlined(Graphics g, string text, string family, float points, Color color, RectangleF area)
+        GraphicsPath TextPath(string text, string family, float points, float top)
         {
-            float size = points * 96 / 72 * Theme.Scale;
+            var path = new GraphicsPath();
             using (var font = new FontFamily(family))
             using (var format = new StringFormat { Alignment = StringAlignment.Center })
-            using (var path = new GraphicsPath())
-            using (var edge = new Pen(Color.FromArgb(170, 0, 0, 0), size * 0.14f) { LineJoin = LineJoin.Round })
+                path.AddString(text, font, (int)FontStyle.Regular, Pixels(points), new RectangleF(0, top, Width * 0.8f, Height), format);
+            return path;
+        }
+
+        /// <summary>A dark outline, because a light tint does not darken a bright window enough for plain white text.</summary>
+        static void Outlined(Graphics g, GraphicsPath path, float points, Color color)
+        {
+            using (var edge = new Pen(Color.FromArgb(170, 0, 0, 0), Pixels(points) * 0.14f) { LineJoin = LineJoin.Round })
             using (var fill = new SolidBrush(color))
             {
-                path.AddString(text, font, (int)FontStyle.Regular, size, area, format);
                 g.DrawPath(edge, path);
                 g.FillPath(fill, path);
-                return path.PointCount > 0 ? path.GetBounds().Bottom : area.Top;
             }
         }
 
-        void SetFrame(Bitmap frame)
+        static float Pixels(float points) => points * 96 / 72 * Theme.Scale;
+
+        void SetFrame(Bitmap frame, byte alpha)
         {
             IntPtr screenDc = GetDC(IntPtr.Zero), memoryDc = CreateCompatibleDC(screenDc);
             IntPtr bitmap = frame.GetHbitmap(Color.FromArgb(0)), old = SelectObject(memoryDc, bitmap);
@@ -119,7 +173,7 @@ namespace MidnightManager
                 var position = new Point32 { X = Left, Y = Top };
                 var size = new Size32 { Width = frame.Width, Height = frame.Height };
                 var origin = new Point32();
-                var blend = new BlendFunction { SourceConstantAlpha = 0, AlphaFormat = 1 };
+                var blend = new BlendFunction { SourceConstantAlpha = alpha, AlphaFormat = 1 };
                 UpdateLayeredWindow(Handle, screenDc, ref position, ref size, memoryDc, ref origin, 0, ref blend, UlwAlpha);
             }
             finally
