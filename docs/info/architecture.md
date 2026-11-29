@@ -25,7 +25,7 @@ The microphone path has four steps:
 2. `Loudness.Level` removes the DC offset and maps the RMS level from −60 dBFS to 0 dBFS onto a 0 to 100 scale.
 3. `LoudnessDetector` keeps a "loud time" bucket. The bucket fills while the level is at or above the threshold and drains at half that rate while the level is below. An alert fires on a loud reading when the bucket is full and the pause after the previous alert is over. Because of this, one laugh does not fill the bucket, and short pauses between loud sentences do not empty it.
 
-The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the user closes the cover and the pause has passed. When the banner shows instead of the cover, as described in [Full-screen covers](#full-screen-covers), the alert lasts as long as the banner.
+The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the cover closes and the pause has passed. When the banner shows instead of the cover, as described in [Full-screen covers](#full-screen-covers), the alert lasts as long as the banner.
 4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default). In the [alert editor](#alert-editor), the user can set a title, a message, and a position for each alert, and the opacity of each cover. Custom text replaces that alert's built-in text (`LoudDefaults` in `MainForm`).
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
@@ -61,7 +61,7 @@ Nags stop at the "stop nagging" time (5:00 AM by default). Each alert in each ti
 These rules protect the user and the people near them:
 
 - **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
-- **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
+- **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. If nobody clicks it within 10 seconds, the cover closes by itself, so it does not hold the screen of a user who is asleep or away. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
 
 ### Overtime counter
@@ -100,7 +100,7 @@ The "Alert" dropdown offers two covers. Both fill the screen under the mouse poi
 | Look | A navy tint, with the text near the top by default | Navy, with the text and the "Close" button in the centre by default |
 | Opacity | 20 % by default, from 0 % to 100 % | 95 % by default, from 1 % to 100 % |
 | Mouse and keyboard | Never takes focus, and every click goes through to the window below | Blocks the mouse, and the dismiss button unlocks after 8 seconds |
-| How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close" |
+| How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close", or by itself 10 seconds after the button unlocks |
 
 While a full-screen app, such as a game or a full-screen video, is in front, the banner shows instead of the "Full screen" cover. The cover would hide the app until the user clicks "Close", and that click takes focus from the app, which drops an exclusive full-screen game to the desktop. `FullScreenApp` gets the answer from the Windows function `SHQueryUserNotificationState`. The soft cover still shows, because it never takes focus.
 

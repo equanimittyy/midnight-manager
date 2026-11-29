@@ -12,7 +12,7 @@ namespace MidnightManager
     /// </summary>
     sealed class NagOverlay : Form
     {
-        const int LockSeconds = 8;
+        const int LockSeconds = 8, OpenSeconds = 10;
         const int ExNoActivate = 0x08000000;
         // Painted rather than in labels, so the text wraps exactly as it was measured for the block.
         const TextFormatFlags TextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
@@ -24,7 +24,7 @@ namespace MidnightManager
         string title = "", message = "";
         double x, y;
         Rectangle block, titleArea, messageArea;
-        int secondsLeft;
+        int secondsLeft, openSecondsLeft;
 
         public event Action<double, double> Moved;
 
@@ -65,6 +65,7 @@ namespace MidnightManager
         {
             Fill(Screen.FromPoint(Cursor.Position), headline, body, opacity, x, y);
             secondsLeft = LockSeconds + 1;
+            openSecondsLeft = OpenSeconds;
             Count();
             countdown.Start();
             Show();
@@ -117,16 +118,27 @@ namespace MidnightManager
 
         void Count()
         {
-            secondsLeft = Math.Max(0, secondsLeft - 1);
+            if (secondsLeft == 0)
+            {
+                // A user who is asleep or away never clicks "Close", so the cover must not hold the screen all night.
+                if (--openSecondsLeft == 0) Close();
+                return;
+            }
+            secondsLeft--;
             dismiss.Enabled = secondsLeft == 0;
             dismiss.Text = secondsLeft == 0 ? "Close" : "Wait " + secondsLeft + " s";
-            if (secondsLeft == 0) countdown.Stop();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (e.CloseReason == CloseReason.UserClosing && secondsLeft > 0) e.Cancel = true;
             base.OnFormClosing(e);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            countdown.Stop();
+            base.OnFormClosed(e);
         }
     }
 }
