@@ -155,4 +155,24 @@ public class NaggingTests
                 Assert.Contains("{time}", NagMessages.Body(tier, alert));
             }
     }
+
+    [Fact]
+    public void IdealBedtimeBelongsToTheNightThatIsRunning()
+    {
+        Assert.Equal(At(23), Scheduler().IdealBedtime(At(22, 30)));
+        Assert.Equal(At(23), Scheduler().IdealBedtime(At(1, 30)));
+    }
+
+    [Theory]
+    [InlineData(42, "Bedtime in 42 min")]
+    [InlineData(0.5, "Bedtime in 1 min")]
+    [InlineData(90, "Bedtime in 1 h 30 min")]
+    [InlineData(0, "0 min past bedtime")]
+    [InlineData(-0.5, "0 min past bedtime")]
+    [InlineData(-60, "1 h past bedtime")]
+    [InlineData(-72.5, "1 h 12 min past bedtime")]
+    public void CounterCountsDownToTheIdealBedtimeThenUp(double minutesLeft, string expected)
+    {
+        Assert.Equal(expected, NagMessages.CounterText(TimeSpan.FromMinutes(minutesLeft)));
+    }
 }

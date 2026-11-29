@@ -56,6 +56,9 @@ namespace MidnightManager.Core
         /// <summary>The latest start time at or before <paramref name="now"/>.</summary>
         public DateTime StartOfNight(DateTime now) => now - TimeWindow.Elapsed(StartMinute, now.TimeOfDay);
 
+        /// <summary>The ideal bedtime of the night that started at <see cref="StartOfNight"/>.</summary>
+        public DateTime IdealBedtime(DateTime now) => StartOfNight(now) + UntilBedtime;
+
         /// <summary>The date of the night that is running now, or of the next night when none is.</summary>
         public DateTime NightOf(DateTime now) => (IsActive(now) ? StartOfNight(now) : StartOfNight(now).AddDays(1)).Date;
 

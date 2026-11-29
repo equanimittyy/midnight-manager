@@ -64,6 +64,16 @@ These rules protect the user and the people near them:
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. The cover stays above every window, but Windows does not let a background app take keyboard focus, so keystrokes still go to the app below it.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
 
+### Overtime counter
+
+The "Overtime counter" switch in the title row of the Tonight card shows a small counter (`OvertimeCounter`) in the top-right corner of the screen. The switch is on by default. The counter shows only while nags are active: nagging is on, the app is not paused, and the time is inside the nag window.
+
+- Before the ideal bedtime, the counter shows the time that is left, for example "Bedtime in 42 min", in white. It rounds up, so it never shows 0 minutes while the ideal bedtime is still ahead.
+- From the ideal bedtime, it shows the time past the ideal bedtime, for example "1 h 12 min past bedtime", in bright red (`#FF3B30`).
+- The two colour buttons next to the switch set these two colours.
+
+The counter stays on the screen for the whole nag window, so it must not get in the way. It never takes focus, and every click goes through it. Each second, it moves to the screen under the mouse pointer. Like the soft cover, it also shows while a full-screen app is in front.
+
 ### Habit
 
 `NightLog` (`src/MidnightManager.Core/NightLog.cs`) keeps one observed bedtime for each night, together with the start time, ideal bedtime, and stop time in effect that night. `MainForm.UpdateHabit` sets the scheduler's ramp from it.

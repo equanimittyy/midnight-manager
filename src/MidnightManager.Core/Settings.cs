@@ -21,6 +21,7 @@ namespace MidnightManager.Core
         const int DefaultSoundId = 2;
         static readonly int[] DefaultNagSounds = { NoSound, 0, 4, 5 };
         public const string DefaultBannerColor = "#B0343C";
+        public const string DefaultNagCounterColor = "#FFFFFF", DefaultNagOvertimeColor = "#FF3B30";
         static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
         public const int DefaultSoftFullScreenOpacity = 20;
         // A full cover fades its own Close button along with the tint, so it never goes fully invisible.
@@ -68,6 +69,9 @@ namespace MidnightManager.Core
         public int NagBedtime = 21 * 60;
         public int NagTo = 5 * 60;
         public int NagHarshness = 50;
+        public bool NagCounter = true;
+        public string NagCounterColor = DefaultNagCounterColor;
+        public string NagOvertimeColor = DefaultNagOvertimeColor;
         // One entry per NagTier, Gentle first.
         public int[] NagIntervals = { 30, 15, 6, 3 };
         public bool[] NagNotifications = { true, false, false, false };
@@ -192,6 +196,8 @@ namespace MidnightManager.Core
             NagBedtime = Limit(NagBedtime, 0, TimeWindow.MinutesPerDay - 1);
             KeepBedtimeInWindow();
             NagHarshness = Limit(NagHarshness, 0, 100);
+            if (!IsHexColor(NagCounterColor)) NagCounterColor = DefaultNagCounterColor;
+            if (!IsHexColor(NagOvertimeColor)) NagOvertimeColor = DefaultNagOvertimeColor;
             for (int tier = 0; tier < NagSounds.Length; tier++)
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);

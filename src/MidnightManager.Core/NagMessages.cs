@@ -1,8 +1,10 @@
+using System;
+
 namespace MidnightManager.Core
 {
     /// <summary>
-    /// The built-in nag text for each alert and tier. The alert index follows the app's alert list: notification,
-    /// banner, soft full screen, full screen. {time} stands for the clock time.
+    /// The built-in nag text for each alert and tier, and the text of the overtime counter. The alert index follows the
+    /// app's alert list: notification, banner, soft full screen, full screen. {time} stands for the clock time.
     /// </summary>
     public static class NagMessages
     {
@@ -49,5 +51,13 @@ namespace MidnightManager.Core
         public static string Title(NagTier tier, int alert) => Titles[alert][(int)tier];
 
         public static string Body(NagTier tier, int alert) => Bodies[alert][(int)tier];
+
+        // Rounds up before the bedtime, so the countdown never reads 0 min while the bedtime is still ahead.
+        public static string CounterText(TimeSpan untilBedtime) => untilBedtime > TimeSpan.Zero
+            ? "Bedtime in " + Duration((int)Math.Ceiling(untilBedtime.TotalMinutes))
+            : Duration((int)Math.Floor(-untilBedtime.TotalMinutes)) + " past bedtime";
+
+        static string Duration(int minutes) =>
+            minutes < 60 ? minutes + " min" : minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min");
     }
 }

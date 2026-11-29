@@ -41,6 +41,7 @@ namespace MidnightManager
         readonly LoudnessDetector detector = new LoudnessDetector();
         readonly NagScheduler nagger = new NagScheduler();
         readonly AlertBanner banner = new AlertBanner();
+        readonly OvertimeCounter counter = new OvertimeCounter();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Timer clock = new Timer { Interval = 1000 };
         readonly ToolTip tips = new ToolTip();
@@ -66,13 +67,13 @@ namespace MidnightManager
         Toggle autostart, quietScheduled, soundToggle;
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
-        PaletteButton bannerColor, tierBannerColor;
+        PaletteButton bannerColor, tierBannerColor, counterColor, overtimeColor;
         TextButton loudText, tierText;
 
         Readout nagReadout;
         SegmentBar nagBar;
         Label rampStart, rampEnd, nextNag;
-        Toggle nagToggle;
+        Toggle nagToggle, counterToggle;
         TabStrip tierTabs;
         Dropdown tierAlert, tierSound;
         FlatButton tierSoundPreview;
@@ -307,6 +308,12 @@ namespace MidnightManager
             var tonight = new Card { Bounds = new Rectangle(m, 0, col, leftHeight) };
             page.Controls.Add(tonight);
             Caption(tonight, "TONIGHT", 18, 16);
+            counterToggle = AddToggle(tonight, "Overtime counter", 100, 9, 170);
+            tips.SetToolTip(counterToggle, "A counter in the top-right corner of the screen: the time until your ideal bedtime, then the time past it.");
+            counterColor = AddPalette(tonight, new Rectangle(col - 18 - 26 - 8 - 26, 10, 26, 26), "Counter colour before the ideal bedtime.",
+                () => settings.NagCounterColor, () => Settings.DefaultNagCounterColor, hex => SetCounterColor(ref settings.NagCounterColor, hex));
+            overtimeColor = AddPalette(tonight, new Rectangle(col - 18 - 26, 10, 26, 26), "Counter colour after the ideal bedtime.",
+                () => settings.NagOvertimeColor, () => Settings.DefaultNagOvertimeColor, hex => SetCounterColor(ref settings.NagOvertimeColor, hex));
             nagReadout = new Readout { Bounds = new Rectangle(18, 32, inner, 60) };
             tonight.Controls.Add(nagReadout);
             nagBar = new SegmentBar { Bounds = new Rectangle(18, 104, inner, 34) };
@@ -536,6 +543,7 @@ namespace MidnightManager
             nagBedtime.Value = settings.NagBedtime;
             nagTo.Value = settings.NagTo;
             harshness.Value = settings.NagHarshness;
+            counterToggle.Checked = settings.NagCounter;
             autostart.Checked = Autostart.Enabled;
             loading = false;
             FillDevices();
@@ -561,6 +569,7 @@ namespace MidnightManager
             settings.NagBedtime = nagBedtime.Value;
             settings.NagTo = nagTo.Value;
             settings.NagHarshness = harshness.Value;
+            settings.NagCounter = counterToggle.Checked;
             settings.KeepBedtimeInWindow();
             loading = true;
             nagBedtime.Value = settings.NagBedtime;
@@ -652,6 +661,10 @@ namespace MidnightManager
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = harshness.Enabled = settings.Nag;
+            counterToggle.Enabled = counterColor.Enabled = overtimeColor.Enabled = settings.Nag;
+            counterColor.Visible = overtimeColor.Visible = settings.NagCounter;
+            counterColor.Color = ColorTranslator.FromHtml(settings.NagCounterColor);
+            overtimeColor.Color = ColorTranslator.FromHtml(settings.NagOvertimeColor);
             harshnessValue.Text = settings.NagHarshness + " %";
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
@@ -679,6 +692,7 @@ namespace MidnightManager
                 if (tier != null) Nag(tier.Value, now);
             }
             ShowTonight(now);
+            ShowCounter(now);
             ShowStatus(now);
             ShowTrayIcon(now);
         }
@@ -931,6 +945,14 @@ namespace MidnightManager
             FlashNagBanner(tier);
         }
 
+        void SetCounterColor(ref string field, string hex)
+        {
+            field = hex;
+            SaveSettings();
+            Apply();
+            Tick();
+        }
+
         static AlertLook[] TierLooks(Settings source, int tier) => new[]
         {
             new AlertLook { Title = source.NagNotificationTitles[tier], Body = source.NagNotificationBodies[tier] },
@@ -1040,6 +1062,17 @@ namespace MidnightManager
             int sound = settings.NagSounds[(int)tier];
             if (sound != Settings.NoSound) parts.Add(Sounds.Name(sound, settings.NagSoundFiles[(int)tier]));
             return parts.Count > 0 ? string.Join(" + ", parts) : "Nothing";
+        }
+
+        void ShowCounter(DateTime now)
+        {
+            if (!settings.NagCounter || !NagActive(now))
+            {
+                counter.Hide();
+                return;
+            }
+            var left = nagger.IdealBedtime(now) - now;
+            counter.Display(NagMessages.CounterText(left), ColorTranslator.FromHtml(left > TimeSpan.Zero ? settings.NagCounterColor : settings.NagOvertimeColor));
         }
 
         void ShowTonight(DateTime now)

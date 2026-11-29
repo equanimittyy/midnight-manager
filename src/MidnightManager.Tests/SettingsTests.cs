@@ -229,4 +229,12 @@ public class SettingsTests
     {
         Assert.Equal("Mic (A=B)", Settings.Parse(new[] { "Device=Mic (A=B)" }).Device);
     }
+
+    [Fact]
+    public void BadCounterColorsFallBack()
+    {
+        var settings = Settings.Parse(new[] { "NagCounterColor=white", "NagOvertimeColor=#12345" });
+        Assert.Equal(Settings.DefaultNagCounterColor, settings.NagCounterColor);
+        Assert.Equal(Settings.DefaultNagOvertimeColor, settings.NagOvertimeColor);
+    }
 }
