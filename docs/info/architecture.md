@@ -72,7 +72,7 @@ The "Overtime counter" switch in the title row of the Tonight card shows a small
 - From the ideal bedtime, it shows the time past the ideal bedtime, for example "1 h 12 min past bedtime", in bright red (`#FF3B30`).
 - The two colour buttons next to the switch set these two colours.
 
-The counter stays on the screen for the whole nag window, so it must not get in the way. It never takes focus, and every click goes through it. Each second, it moves to the screen under the mouse pointer. Like the soft cover, it also shows while a full-screen app is in front.
+The counter stays on the screen for the whole nag window, so it must not get in the way. It is only a line of text, with no background. The text has a dark outline, so it stays readable on a light window. It never takes focus, and every click goes through it. Each second, it moves to the screen under the mouse pointer. Like the soft cover, it also shows while a full-screen app is in front.
 
 ### Habit
 
