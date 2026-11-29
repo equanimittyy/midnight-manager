@@ -103,12 +103,23 @@ public class SettingsTests
     }
 
     [Fact]
+    public void TextAndCounterOpacitiesStayInTheirRange()
+    {
+        var settings = Settings.Parse(new[] { "BannerTextOpacity=150", "FullScreenTextOpacity=-5", "NagSoftFullScreenTextOpacities=-5,0,100,150", "NagCounterOpacity=101" });
+        Assert.Equal(100, settings.BannerTextOpacity);
+        Assert.Equal(0, settings.FullScreenTextOpacity);
+        Assert.Equal(new[] { 0, 0, 100, 100 }, settings.NagSoftFullScreenTextOpacities);
+        Assert.Equal(100, settings.NagCounterOpacity);
+    }
+
+    [Fact]
     public void PositionsStayOnTheScreen()
     {
-        var settings = Settings.Parse(new[] { "BannerX=-1", "FullScreenY=2", "NagSoftFullScreenYs=-0.5,0,1,1.5" });
+        var settings = Settings.Parse(new[] { "BannerX=-1", "FullScreenY=2", "NagSoftFullScreenYs=-0.5,0,1,1.5", "NagCounterX=1.5", "NagCounterY=-1" });
         Assert.Equal(0, settings.BannerX);
         Assert.Equal(1, settings.FullScreenY);
         Assert.Equal(new[] { 0.0, 0, 1, 1 }, settings.NagSoftFullScreenYs);
+        Assert.Equal((1.0, 0.0), (settings.NagCounterX, settings.NagCounterY));
     }
 
     [Fact]
@@ -198,6 +209,15 @@ public class SettingsTests
     public void BannerColorMustBeHex(string text, string expected)
     {
         Assert.Equal(expected, Settings.Parse(new[] { "BannerColor=" + text }).BannerColor);
+    }
+
+    [Fact]
+    public void BadTextColorsFallBackForThatAlertOnly()
+    {
+        var settings = Settings.Parse(new[] { "SoftFullScreenTextColor=white", "FullScreenTextColor=#000000", "NagBannerTextColors=#000000,#12345,#111111,#222222" });
+        Assert.Equal(Settings.DefaultTextColor, settings.SoftFullScreenTextColor);
+        Assert.Equal("#000000", settings.FullScreenTextColor);
+        Assert.Equal(new[] { "#000000", Settings.DefaultTextColor, "#111111", "#222222" }, settings.NagBannerTextColors);
     }
 
     [Fact]

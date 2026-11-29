@@ -2,13 +2,14 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using MidnightManager.Core;
 
 namespace MidnightManager
 {
     /// <summary>
-    /// A line of text in the top-right corner of the screen under the mouse pointer, above every window, for the whole
-    /// nag window. It never takes focus and lets every click through, so it can stay on screen all night. The text has a
-    /// dark outline, because there is no background behind it and a light window would hide light text.
+    /// A line of text on the screen under the mouse pointer, above every window, for the whole nag window. It never
+    /// takes focus and lets every click through, so it can stay on screen all night. The text has a dark outline,
+    /// because there is no background behind it and a light window would hide light text.
     /// </summary>
     sealed class OvertimeCounter : Form
     {
@@ -18,18 +19,36 @@ namespace MidnightManager
         static readonly float FontPixels = 12 * 96 / 72f * Theme.Scale, Edge = FontPixels * 0.2f;
         static readonly int Pad = (int)Math.Ceiling(Edge);
 
+        readonly bool editing;
         string text = "";
         Color color;
         GraphicsPath path = new GraphicsPath();
+        Rectangle area;
 
-        public OvertimeCounter()
+        public event Action<double, double> Moved;
+
+        public OvertimeCounter(bool editing = false)
         {
+            this.editing = editing;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             DoubleBuffered = true;
-            // The key makes the window layered, and Windows lets clicks through only a layered window.
-            BackColor = TransparencyKey = Key;
+            if (editing)
+            {
+                // A colour-keyed window lets a click through every pixel of the key colour, so the preview has a solid fill to drag.
+                BackColor = Theme.Background;
+                new PreviewDrag(this, () => Bounds, () => area, (x, y) =>
+                {
+                    Location = Placement.Place(Size, area, x, y);
+                    Moved?.Invoke(x, y);
+                });
+            }
+            else
+            {
+                // The key makes the window layered, and Windows lets clicks through only a layered window.
+                BackColor = TransparencyKey = Key;
+            }
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -39,12 +58,12 @@ namespace MidnightManager
             get
             {
                 var parameters = base.CreateParams;
-                parameters.ExStyle |= ExTopMost | ExTransparent | ExToolWindow | ExNoActivate;
+                parameters.ExStyle |= ExTopMost | ExToolWindow | ExNoActivate | (editing ? 0 : ExTransparent);
                 return parameters;
             }
         }
 
-        public void Display(string text, Color color)
+        public void Display(Screen screen, string text, Color color, int opacity, double x, double y)
         {
             if (text != this.text)
             {
@@ -60,17 +79,21 @@ namespace MidnightManager
                 this.color = color;
                 Invalidate();
             }
+            Opacity = opacity / 100.0;
             var bounds = path.GetBounds();
             int margin = (int)(12 * Theme.Scale);
-            int width = (int)Math.Ceiling(bounds.Width) + 2 * Pad, height = (int)Math.Ceiling(bounds.Height) + 2 * Pad;
-            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Bounds = new Rectangle(area.Right - margin - width, area.Top + margin, width, height);
+            var size = new Size((int)Math.Ceiling(bounds.Width) + 2 * Pad, (int)Math.Ceiling(bounds.Height) + 2 * Pad);
+            area = Rectangle.Inflate(screen.WorkingArea, -margin, -margin);
+            Bounds = new Rectangle(Placement.Place(size, area, x, y), size);
             if (!Visible) Show();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
+            if (editing)
+                using (var edge = new Pen(Theme.Muted, Theme.Scale) { DashStyle = DashStyle.Dash })
+                    g.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
             var bounds = path.GetBounds();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TranslateTransform(Pad - bounds.X, Pad - bounds.Y);

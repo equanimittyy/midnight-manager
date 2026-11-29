@@ -22,6 +22,7 @@ namespace MidnightManager.Core
         static readonly int[] DefaultNagSounds = { NoSound, 0, 4, 5 };
         public const string DefaultBannerColor = "#B0343C";
         public const string DefaultNagCounterColor = "#FFFFFF", DefaultNagOvertimeColor = "#FF3B30";
+        public const string DefaultTextColor = "#FFFFFF";
         static readonly string[] DefaultNagBannerColors = { "#0369A1", "#6D28D9", "#C2410C", "#B91C1C" };
         public const int DefaultSoftFullScreenOpacity = 20;
         // A full cover fades its own Close button along with the tint, so it never goes fully invisible.
@@ -50,6 +51,12 @@ namespace MidnightManager.Core
         public bool FullScreen = false;
         public int SoftFullScreenOpacity = DefaultSoftFullScreenOpacity;
         public int FullScreenOpacity = DefaultFullScreenOpacity;
+        public string BannerTextColor = DefaultTextColor;
+        public string SoftFullScreenTextColor = DefaultTextColor;
+        public string FullScreenTextColor = DefaultTextColor;
+        public int BannerTextOpacity = 100;
+        public int SoftFullScreenTextOpacity = 100;
+        public int FullScreenTextOpacity = 100;
         // Positions are Placement fractions.
         public double BannerX = 0.5;
         public double BannerY = 0.04;
@@ -72,6 +79,9 @@ namespace MidnightManager.Core
         public bool NagCounter = true;
         public string NagCounterColor = DefaultNagCounterColor;
         public string NagOvertimeColor = DefaultNagOvertimeColor;
+        public int NagCounterOpacity = 100;
+        public double NagCounterX = 1;
+        public double NagCounterY = 0;
         // One entry per NagTier, Gentle first.
         public int[] NagIntervals = { 30, 15, 6, 3 };
         public bool[] NagNotifications = { true, false, false, false };
@@ -80,6 +90,12 @@ namespace MidnightManager.Core
         public bool[] NagFullScreens = { false, false, false, true };
         public int[] NagSoftFullScreenOpacities = Enumerable.Repeat(DefaultSoftFullScreenOpacity, 4).ToArray();
         public int[] NagFullScreenOpacities = Enumerable.Repeat(DefaultFullScreenOpacity, 4).ToArray();
+        public string[] NagBannerTextColors = Enumerable.Repeat(DefaultTextColor, 4).ToArray();
+        public string[] NagSoftFullScreenTextColors = Enumerable.Repeat(DefaultTextColor, 4).ToArray();
+        public string[] NagFullScreenTextColors = Enumerable.Repeat(DefaultTextColor, 4).ToArray();
+        public int[] NagBannerTextOpacities = { 100, 100, 100, 100 };
+        public int[] NagSoftFullScreenTextOpacities = { 100, 100, 100, 100 };
+        public int[] NagFullScreenTextOpacities = { 100, 100, 100, 100 };
         public double[] NagBannerXs = { 0.5, 0.5, 0.5, 0.5 };
         public double[] NagBannerYs = { 0.04, 0.04, 0.04, 0.04 };
         public double[] NagSoftFullScreenXs = { 0.5, 0.5, 0.5, 0.5 };
@@ -185,6 +201,12 @@ namespace MidnightManager.Core
             Volume = Limit(Volume, 0, 100);
             SoftFullScreenOpacity = Limit(SoftFullScreenOpacity, 0, 100);
             FullScreenOpacity = Limit(FullScreenOpacity, MinFullScreenOpacity, 100);
+            if (!IsHexColor(BannerTextColor)) BannerTextColor = DefaultTextColor;
+            if (!IsHexColor(SoftFullScreenTextColor)) SoftFullScreenTextColor = DefaultTextColor;
+            if (!IsHexColor(FullScreenTextColor)) FullScreenTextColor = DefaultTextColor;
+            BannerTextOpacity = Limit(BannerTextOpacity, 0, 100);
+            SoftFullScreenTextOpacity = Limit(SoftFullScreenTextOpacity, 0, 100);
+            FullScreenTextOpacity = Limit(FullScreenTextOpacity, 0, 100);
             BannerX = Limit(BannerX, 0, 1);
             BannerY = Limit(BannerY, 0, 1);
             SoftFullScreenX = Limit(SoftFullScreenX, 0, 1);
@@ -198,6 +220,9 @@ namespace MidnightManager.Core
             NagHarshness = Limit(NagHarshness, 0, 100);
             if (!IsHexColor(NagCounterColor)) NagCounterColor = DefaultNagCounterColor;
             if (!IsHexColor(NagOvertimeColor)) NagOvertimeColor = DefaultNagOvertimeColor;
+            NagCounterOpacity = Limit(NagCounterOpacity, 0, 100);
+            NagCounterX = Limit(NagCounterX, 0, 1);
+            NagCounterY = Limit(NagCounterY, 0, 1);
             for (int tier = 0; tier < NagSounds.Length; tier++)
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);
@@ -207,6 +232,10 @@ namespace MidnightManager.Core
                 NagFullScreenOpacities[tier] = Limit(NagFullScreenOpacities[tier], MinFullScreenOpacity, 100);
                 foreach (var positions in new[] { NagBannerXs, NagBannerYs, NagSoftFullScreenXs, NagSoftFullScreenYs, NagFullScreenXs, NagFullScreenYs })
                     positions[tier] = Limit(positions[tier], 0, 1);
+                foreach (var colors in new[] { NagBannerTextColors, NagSoftFullScreenTextColors, NagFullScreenTextColors })
+                    if (!IsHexColor(colors[tier])) colors[tier] = DefaultTextColor;
+                foreach (var opacities in new[] { NagBannerTextOpacities, NagSoftFullScreenTextOpacities, NagFullScreenTextOpacities })
+                    opacities[tier] = Limit(opacities[tier], 0, 100);
                 NagIntervals[tier] = Limit(NagIntervals[tier], 1, TimeWindow.MinutesPerDay);
                 if (!IsHexColor(NagBannerColors[tier])) NagBannerColors[tier] = DefaultNagBannerColors[tier];
             }

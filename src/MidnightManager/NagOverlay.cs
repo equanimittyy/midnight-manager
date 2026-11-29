@@ -22,6 +22,7 @@ namespace MidnightManager
         readonly Timer countdown = new Timer { Interval = 1000 };
         readonly bool editing;
         string title = "", message = "";
+        Color ink;
         double x, y;
         Rectangle block, titleArea, messageArea;
         int secondsLeft, openSecondsLeft;
@@ -61,9 +62,9 @@ namespace MidnightManager
             }
         }
 
-        public void Present(string headline, string body, int opacity, double x, double y)
+        public void Present(string headline, string body, Color ink, int opacity, double x, double y)
         {
-            Fill(Screen.FromPoint(Cursor.Position), headline, body, opacity, x, y);
+            Fill(Screen.FromPoint(Cursor.Position), headline, body, ink, opacity, x, y);
             secondsLeft = LockSeconds + 1;
             openSecondsLeft = OpenSeconds;
             Count();
@@ -73,17 +74,17 @@ namespace MidnightManager
         }
 
         /// <summary>The button stays locked, so the preview shows the cover as it first appears, and a disabled button lets the drag through.</summary>
-        public void ShowStill(Screen screen, string headline, string body, int opacity, double x, double y)
+        public void ShowStill(Screen screen, string headline, string body, Color ink, int opacity, double x, double y)
         {
-            Fill(screen, headline, body, opacity, x, y);
+            Fill(screen, headline, body, ink, opacity, x, y);
             secondsLeft = LockSeconds + 1;
             Count();
             if (!Visible) Show();
         }
 
-        void Fill(Screen screen, string headline, string body, int opacity, double x, double y)
+        void Fill(Screen screen, string headline, string body, Color ink, int opacity, double x, double y)
         {
-            (title, message, this.x, this.y) = (headline, body, x, y);
+            (title, message, this.ink, this.x, this.y) = (headline, body, ink, x, y);
             Opacity = opacity / 100.0;
             Bounds = screen.Bounds;
             Arrange();
@@ -109,8 +110,9 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            TextRenderer.DrawText(e.Graphics, title, titleFont, titleArea, Color.White, TextFlags);
-            TextRenderer.DrawText(e.Graphics, message, messageFont, messageArea, Theme.Text, TextFlags);
+            var text = Theme.Faded(ink, BackColor);
+            TextRenderer.DrawText(e.Graphics, title, titleFont, titleArea, text, TextFlags);
+            TextRenderer.DrawText(e.Graphics, message, messageFont, messageArea, text, TextFlags);
             if (editing)
                 using (var edge = new Pen(Theme.Muted, Theme.Scale) { DashStyle = DashStyle.Dash })
                     e.Graphics.DrawRectangle(edge, block.X, block.Y, block.Width - 1, block.Height - 1);

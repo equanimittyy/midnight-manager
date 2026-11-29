@@ -49,7 +49,7 @@ namespace MidnightManager
         NagOverlay overlay;
         SoftCover softCover;
 
-        bool paused, loading, exiting, closeHintShown;
+        bool paused, loading, exiting, closeHintShown, editingCounter;
         string micError;
         DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue;
         double shownLevel, flatSeconds;
@@ -67,8 +67,8 @@ namespace MidnightManager
         Toggle autostart, quietScheduled, soundToggle;
         Stepper alertAfter, alertPause, quietFrom, quietTo;
         FlatButton soundPreview;
-        PaletteButton bannerColor, tierBannerColor, counterColor, overtimeColor;
-        TextButton loudText, tierText;
+        PaletteButton bannerColor, tierBannerColor;
+        TextButton loudText, tierText, counterText;
 
         Readout nagReadout;
         SegmentBar nagBar;
@@ -369,13 +369,14 @@ namespace MidnightManager
             page.Controls.Add(schedule);
             Caption(schedule, "SCHEDULE", 18, 16);
             nagToggle = AddToggle(schedule, "Nag me to go to bed", 120, 9, col - 18 - 120);
-            // Added before the switch, so they sit on top of its row, just left of the 40 px switch at its right end.
-            counterColor = AddPalette(schedule, new Rectangle(col - 18 - 40 - 8 - 26 - 8 - 26, 42, 26, 26), "Counter colour before the ideal bedtime.",
-                () => settings.NagCounterColor, () => Settings.DefaultNagCounterColor, hex => SetCounterColor(ref settings.NagCounterColor, hex));
-            overtimeColor = AddPalette(schedule, new Rectangle(col - 18 - 40 - 8 - 26, 42, 26, 26), "Counter colour after the ideal bedtime.",
-                () => settings.NagOvertimeColor, () => Settings.DefaultNagOvertimeColor, hex => SetCounterColor(ref settings.NagOvertimeColor, hex));
+            // Added before the switch, so it sits on top of its row, just left of the 40 px switch at its right end.
+            counterText = new TextButton { Bounds = new Rectangle(col - 18 - 40 - 8 - 26, 42, 26, 26) };
+            counterText.Click += (s, e) => EditCounter();
+            tips.SetToolTip(counterText, "Edit the counter: colours, opacity, and position. Right-click to reset them.");
+            AddResetMenu(counterText, () => !CounterLookOf(settings).Equals(CounterLookOf(new Settings())), () => SetCounterLook(CounterLookOf(new Settings())));
+            schedule.Controls.Add(counterText);
             counterToggle = AddToggle(schedule, "Overtime counter", 120, 41, col - 18 - 120);
-            tips.SetToolTip(counterToggle, "A counter in the top-right corner of the screen: the time until your ideal bedtime, then the time past it.");
+            tips.SetToolTip(counterToggle, "A counter on the screen, in the top-right corner by default: the time until your ideal bedtime, then the time past it.");
             Divider(schedule, 18, 84, inner);
             Note(schedule, "Start nagging", 18, 102);
             nagFrom = AddStepper(schedule, col - 18 - 140, 96, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
@@ -420,14 +421,21 @@ namespace MidnightManager
             var palette = new PaletteButton { Bounds = bounds };
             palette.Click += (s, e) =>
             {
-                using (var dialog = new ColorDialog { Color = ColorTranslator.FromHtml(current()), FullOpen = true })
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                        choose("#" + dialog.Color.R.ToString("X2") + dialog.Color.G.ToString("X2") + dialog.Color.B.ToString("X2"));
+                string hex = PickColor(this, current());
+                if (hex != null) choose(hex);
             };
             tips.SetToolTip(palette, tip + " Right-click to reset it.");
             AddResetMenu(palette, () => !string.Equals(current(), fallback(), StringComparison.OrdinalIgnoreCase), () => choose(fallback()));
             parent.Controls.Add(palette);
             return palette;
+        }
+
+        internal static string PickColor(IWin32Window owner, string current)
+        {
+            using (var dialog = new ColorDialog { Color = ColorTranslator.FromHtml(current), FullOpen = true })
+                return dialog.ShowDialog(owner) == DialogResult.OK
+                    ? "#" + dialog.Color.R.ToString("X2") + dialog.Color.G.ToString("X2") + dialog.Color.B.ToString("X2")
+                    : null;
         }
 
         /// <summary>The looks are in <see cref="AlertNames"/> order and read from the given settings, so a fresh Settings gives the defaults.</summary>
@@ -440,7 +448,7 @@ namespace MidnightManager
                 using (var editor = new AlertEditor(caption, AlertNames, looks(settings), hints(), ColorTranslator.FromHtml(bannerColor()), Array.IndexOf(alerts.Checks, true)))
                     if (editor.ShowDialog(this) == DialogResult.OK) choose(editor.Looks);
             };
-            tips.SetToolTip(button, caption + ": text, position, and opacity. Right-click to reset them.");
+            tips.SetToolTip(button, caption + ": text, colour, position, and opacity. Right-click to reset them.");
             AddResetMenu(button, () => !looks(settings).SequenceEqual(looks(new Settings())), () => choose(looks(new Settings())));
             parent.Controls.Add(button);
             return button;
@@ -662,10 +670,8 @@ namespace MidnightManager
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = harshness.Enabled = settings.Nag;
-            counterToggle.Enabled = counterColor.Enabled = overtimeColor.Enabled = settings.Nag;
-            counterColor.Visible = overtimeColor.Visible = settings.NagCounter;
-            counterColor.Color = ColorTranslator.FromHtml(settings.NagCounterColor);
-            overtimeColor.Color = ColorTranslator.FromHtml(settings.NagOvertimeColor);
+            counterToggle.Enabled = counterText.Enabled = settings.Nag;
+            counterText.Visible = settings.NagCounter;
             harshnessValue.Text = settings.NagHarshness + " %";
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
@@ -780,18 +786,18 @@ namespace MidnightManager
                 tray.ShowBalloonTip(4000, LoudTitle(NotificationAlert, settings.NotificationTitle), LoudBody(NotificationAlert, settings.NotificationBody), ToolTipIcon.Warning);
             if (settings.SoftFullScreen) ShowLoudSoftCover();
             if (settings.FullScreen && !bannerInstead)
-                ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody), settings.FullScreenOpacity,
-                    settings.FullScreenX, settings.FullScreenY);
+                ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody),
+                    Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner || bannerInstead) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
         }
 
         void FlashLoudBanner() => banner.Flash(LoudTitle(BannerAlert, settings.BannerTitle), LoudBody(BannerAlert, settings.BannerBody),
-            ColorTranslator.FromHtml(settings.BannerColor), LoudBannerHold, settings.BannerX, settings.BannerY);
+            ColorTranslator.FromHtml(settings.BannerColor), Ink(settings.BannerTextColor, settings.BannerTextOpacity), LoudBannerHold, settings.BannerX, settings.BannerY);
 
         void ShowLoudSoftCover() => ShowSoftCover(LoudTitle(SoftCoverAlert, settings.SoftFullScreenTitle), LoudBody(SoftCoverAlert, settings.SoftFullScreenBody),
-            settings.SoftFullScreenOpacity, settings.SoftFullScreenX, settings.SoftFullScreenY);
+            Ink(settings.SoftFullScreenTextColor, settings.SoftFullScreenTextOpacity), settings.SoftFullScreenOpacity, settings.SoftFullScreenX, settings.SoftFullScreenY);
 
         static string LoudTitle(int alert, string custom) => OrBuiltIn(custom, LoudDefaults[alert].Title);
 
@@ -896,7 +902,8 @@ namespace MidnightManager
             if (settings.NagSoftFullScreens[index]) ShowNagSoftCover(tier);
             if (settings.NagFullScreens[index] && !bannerInstead)
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
-                    settings.NagFullScreenOpacities[index], settings.NagFullScreenXs[index], settings.NagFullScreenYs[index]);
+                    Ink(settings.NagFullScreenTextColors[index], settings.NagFullScreenTextOpacities[index]), settings.NagFullScreenOpacities[index],
+                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index]);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index] || bannerInstead) FlashNagBanner(tier);
 
@@ -905,22 +912,23 @@ namespace MidnightManager
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
-        void ShowCover(string title, string body, int opacity, double x, double y)
+        void ShowCover(string title, string body, Color ink, int opacity, double x, double y)
         {
             if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-            overlay.Present(title, body, opacity, x, y);
+            overlay.Present(title, body, ink, opacity, x, y);
         }
 
         bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
 
-        void ShowSoftCover(string title, string body, int opacity, double x, double y)
+        void ShowSoftCover(string title, string body, Color ink, int opacity, double x, double y)
         {
             if (softCover == null || softCover.IsDisposed) softCover = new SoftCover();
-            softCover.Present(title, body, opacity, x, y);
+            softCover.Present(title, body, ink, opacity, x, y);
         }
 
         void ShowNagSoftCover(NagTier tier) => ShowSoftCover(NagTitle(tier, SoftCoverAlert, settings.NagSoftFullScreenTitles),
-            NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies), settings.NagSoftFullScreenOpacities[(int)tier],
+            NagBody(tier, SoftCoverAlert, settings.NagSoftFullScreenBodies),
+            Ink(settings.NagSoftFullScreenTextColors[(int)tier], settings.NagSoftFullScreenTextOpacities[(int)tier]), settings.NagSoftFullScreenOpacities[(int)tier],
             settings.NagSoftFullScreenXs[(int)tier], settings.NagSoftFullScreenYs[(int)tier]);
 
         /// <summary>Both covers fill the same screen, so ticking one clears the other.</summary>
@@ -930,7 +938,8 @@ namespace MidnightManager
         }
 
         void FlashNagBanner(NagTier tier) => banner.Flash(NagTitle(tier, BannerAlert, settings.NagBannerTitles), NagBody(tier, BannerAlert, settings.NagBannerBodies),
-            ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier),
+            ColorTranslator.FromHtml(settings.NagBannerColors[(int)tier]),
+            Ink(settings.NagBannerTextColors[(int)tier], settings.NagBannerTextOpacities[(int)tier]), TimeSpan.FromSeconds(4 + 2 * (int)tier),
             settings.NagBannerXs[(int)tier], settings.NagBannerYs[(int)tier]);
 
         static string NagTitle(NagTier tier, int alert, string[] titles) => OrBuiltIn(titles[(int)tier], NagMessages.Title(tier, alert));
@@ -946,27 +955,52 @@ namespace MidnightManager
             FlashNagBanner(tier);
         }
 
-        void SetCounterColor(ref string field, string hex)
+        static CounterLook CounterLookOf(Settings source) => new CounterLook
         {
-            field = hex;
+            CounterColor = source.NagCounterColor, OvertimeColor = source.NagOvertimeColor,
+            Opacity = source.NagCounterOpacity, X = source.NagCounterX, Y = source.NagCounterY,
+        };
+
+        void SetCounterLook(CounterLook look)
+        {
+            (settings.NagCounterColor, settings.NagOvertimeColor, settings.NagCounterOpacity, settings.NagCounterX, settings.NagCounterY) =
+                (look.CounterColor, look.OvertimeColor, look.Opacity, look.X, look.Y);
             SaveSettings();
-            Apply();
-            Tick();
+            ShowCounter(DateTime.Now);
+        }
+
+        void EditCounter()
+        {
+            editingCounter = true;
+            counter.Hide();
+            using (var editor = new CounterEditor(CounterLookOf(settings)))
+            {
+                bool save = editor.ShowDialog(this) == DialogResult.OK;
+                editingCounter = false;
+                if (save) SetCounterLook(editor.Look);
+                else ShowCounter(DateTime.Now);
+            }
         }
 
         static AlertLook[] TierLooks(Settings source, int tier) => new[]
         {
             new AlertLook { Title = source.NagNotificationTitles[tier], Body = source.NagNotificationBodies[tier] },
-            new AlertLook { Title = source.NagBannerTitles[tier], Body = source.NagBannerBodies[tier], X = source.NagBannerXs[tier], Y = source.NagBannerYs[tier] },
+            new AlertLook
+            {
+                Title = source.NagBannerTitles[tier], Body = source.NagBannerBodies[tier], X = source.NagBannerXs[tier], Y = source.NagBannerYs[tier],
+                TextColor = source.NagBannerTextColors[tier], TextOpacity = source.NagBannerTextOpacities[tier],
+            },
             new AlertLook
             {
                 Title = source.NagSoftFullScreenTitles[tier], Body = source.NagSoftFullScreenBodies[tier],
                 X = source.NagSoftFullScreenXs[tier], Y = source.NagSoftFullScreenYs[tier], Opacity = source.NagSoftFullScreenOpacities[tier],
+                TextColor = source.NagSoftFullScreenTextColors[tier], TextOpacity = source.NagSoftFullScreenTextOpacities[tier],
             },
             new AlertLook
             {
                 Title = source.NagFullScreenTitles[tier], Body = source.NagFullScreenBodies[tier],
                 X = source.NagFullScreenXs[tier], Y = source.NagFullScreenYs[tier], Opacity = source.NagFullScreenOpacities[tier],
+                TextColor = source.NagFullScreenTextColors[tier], TextOpacity = source.NagFullScreenTextOpacities[tier],
             },
         };
 
@@ -984,6 +1018,9 @@ namespace MidnightManager
                 settings.NagSoftFullScreenOpacities[tier]) = (softLook.Title, softLook.Body, softLook.X, softLook.Y, softLook.Opacity);
             (settings.NagFullScreenTitles[tier], settings.NagFullScreenBodies[tier], settings.NagFullScreenXs[tier], settings.NagFullScreenYs[tier],
                 settings.NagFullScreenOpacities[tier]) = (fullLook.Title, fullLook.Body, fullLook.X, fullLook.Y, fullLook.Opacity);
+            (settings.NagBannerTextColors[tier], settings.NagBannerTextOpacities[tier]) = (bannerLook.TextColor, bannerLook.TextOpacity);
+            (settings.NagSoftFullScreenTextColors[tier], settings.NagSoftFullScreenTextOpacities[tier]) = (softLook.TextColor, softLook.TextOpacity);
+            (settings.NagFullScreenTextColors[tier], settings.NagFullScreenTextOpacities[tier]) = (fullLook.TextColor, fullLook.TextOpacity);
             SaveSettings();
             Apply();
         }
@@ -991,16 +1028,22 @@ namespace MidnightManager
         static AlertLook[] LoudLooks(Settings source) => new[]
         {
             new AlertLook { Title = source.NotificationTitle, Body = source.NotificationBody },
-            new AlertLook { Title = source.BannerTitle, Body = source.BannerBody, X = source.BannerX, Y = source.BannerY },
+            new AlertLook
+            {
+                Title = source.BannerTitle, Body = source.BannerBody, X = source.BannerX, Y = source.BannerY,
+                TextColor = source.BannerTextColor, TextOpacity = source.BannerTextOpacity,
+            },
             new AlertLook
             {
                 Title = source.SoftFullScreenTitle, Body = source.SoftFullScreenBody,
                 X = source.SoftFullScreenX, Y = source.SoftFullScreenY, Opacity = source.SoftFullScreenOpacity,
+                TextColor = source.SoftFullScreenTextColor, TextOpacity = source.SoftFullScreenTextOpacity,
             },
             new AlertLook
             {
                 Title = source.FullScreenTitle, Body = source.FullScreenBody,
                 X = source.FullScreenX, Y = source.FullScreenY, Opacity = source.FullScreenOpacity,
+                TextColor = source.FullScreenTextColor, TextOpacity = source.FullScreenTextOpacity,
             },
         };
 
@@ -1013,9 +1056,15 @@ namespace MidnightManager
                 (softLook.Title, softLook.Body, softLook.X, softLook.Y, softLook.Opacity);
             (settings.FullScreenTitle, settings.FullScreenBody, settings.FullScreenX, settings.FullScreenY, settings.FullScreenOpacity) =
                 (fullLook.Title, fullLook.Body, fullLook.X, fullLook.Y, fullLook.Opacity);
+            (settings.BannerTextColor, settings.BannerTextOpacity) = (bannerLook.TextColor, bannerLook.TextOpacity);
+            (settings.SoftFullScreenTextColor, settings.SoftFullScreenTextOpacity) = (softLook.TextColor, softLook.TextOpacity);
+            (settings.FullScreenTextColor, settings.FullScreenTextOpacity) = (fullLook.TextColor, fullLook.TextOpacity);
             SaveSettings();
             Apply();
         }
+
+        /// <summary>The text colour with its opacity as the alpha.</summary>
+        internal static Color Ink(string hex, int opacity) => Theme.WithAlpha(ColorTranslator.FromHtml(hex), opacity * 255 / 100);
 
         internal static string OrBuiltIn(string custom, string builtIn) =>
             (custom.Length > 0 ? custom : builtIn).Replace("{time}", TimeWindow.Format((int)DateTime.Now.TimeOfDay.TotalMinutes));
@@ -1067,13 +1116,15 @@ namespace MidnightManager
 
         void ShowCounter(DateTime now)
         {
-            if (!settings.NagCounter || !NagActive(now))
+            if (!settings.NagCounter || !NagActive(now) || editingCounter)
             {
                 counter.Hide();
                 return;
             }
             var left = nagger.IdealBedtime(now) - now;
-            counter.Display(NagMessages.CounterText(left), ColorTranslator.FromHtml(left > TimeSpan.Zero ? settings.NagCounterColor : settings.NagOvertimeColor));
+            counter.Display(Screen.FromPoint(Cursor.Position), NagMessages.CounterText(left),
+                ColorTranslator.FromHtml(left > TimeSpan.Zero ? settings.NagCounterColor : settings.NagOvertimeColor),
+                settings.NagCounterOpacity, settings.NagCounterX, settings.NagCounterY);
         }
 
         void ShowTonight(DateTime now)

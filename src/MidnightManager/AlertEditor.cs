@@ -7,12 +7,12 @@ using MidnightManager.Core;
 
 namespace MidnightManager
 {
-    /// <summary>The notification uses only the text, and the banner has no opacity.</summary>
+    /// <summary>The notification uses only the title and the body. Opacity is the cover's own, so the banner has none.</summary>
     struct AlertLook
     {
-        public string Title, Body;
+        public string Title, Body, TextColor;
         public double X, Y;
-        public int Opacity;
+        public int Opacity, TextOpacity;
     }
 
     /// <summary>
@@ -33,9 +33,10 @@ namespace MidnightManager
         readonly Screen screen = Screen.FromPoint(Cursor.Position);
         readonly TabStrip tabs;
         readonly TextBox title, body;
-        readonly Slider opacity;
-        readonly Label opacityValue;
-        readonly Control[] opacityRow;
+        readonly PaletteButton textColor;
+        readonly Slider textOpacity, opacity;
+        readonly Label textOpacityValue, opacityValue;
+        readonly Control[] textRow, opacityRow;
         readonly AlertBanner banner = new AlertBanner(editing: true);
         readonly SoftCover softCover = new SoftCover(editing: true);
         readonly NagOverlay overlay = new NagOverlay(editing: true);
@@ -67,18 +68,32 @@ namespace MidnightManager
             title.TextChanged += (s, e) => Edit(() => this.looks[tabs.Selected].Title = title.Text);
             body.TextChanged += (s, e) => Edit(() => this.looks[tabs.Selected].Body = body.Text);
 
-            opacity = new Slider { Maximum = 100, Bounds = new Rectangle(96, 190, 262, 30) };
-            opacityValue = new Label
+            textColor = new PaletteButton { Bounds = new Rectangle(96, 192, 26, 26) };
+            textColor.Click += (s, e) =>
             {
-                Font = Theme.Bold(10f), ForeColor = Theme.Accent, TextAlign = ContentAlignment.MiddleRight,
-                Bounds = new Rectangle(364, 190, 58, 30),
+                string hex = MainForm.PickColor(this, this.looks[tabs.Selected].TextColor);
+                if (hex == null) return;
+                textColor.Color = ColorTranslator.FromHtml(hex);
+                Edit(() => this.looks[tabs.Selected].TextColor = hex);
             };
+            textOpacity = new Slider { Maximum = 100, Bounds = new Rectangle(130, 190, 228, 30) };
+            textOpacityValue = ValueLabel(190);
+            textOpacity.Changed += (s, e) =>
+            {
+                textOpacityValue.Text = textOpacity.Value + " %";
+                Edit(() => this.looks[tabs.Selected].TextOpacity = textOpacity.Value);
+            };
+            textRow = new Control[] { new Label { Text = "Text", AutoSize = true, Location = new Point(18, 197) }, textColor, textOpacity, textOpacityValue };
+            Controls.AddRange(textRow);
+
+            opacity = new Slider { Maximum = 100, Bounds = new Rectangle(130, 228, 228, 30) };
+            opacityValue = ValueLabel(228);
             opacity.Changed += (s, e) =>
             {
                 opacityValue.Text = opacity.Value + " %";
                 Edit(() => this.looks[tabs.Selected].Opacity = opacity.Value);
             };
-            opacityRow = new Control[] { new Label { Text = "Opacity", AutoSize = true, Location = new Point(18, 197) }, opacity, opacityValue };
+            opacityRow = new Control[] { new Label { Text = "Cover", AutoSize = true, Location = new Point(18, 235) }, opacity, opacityValue };
             Controls.AddRange(opacityRow);
 
             // Added after the boxes, so the form gives first focus to the title box, not to the tabs.
@@ -88,12 +103,12 @@ namespace MidnightManager
             Controls.Add(new Label
             {
                 Text = "Leave a box empty for the built-in text. Type {time} to show the clock time. Drag the banner or the cover text on the screen to move it.",
-                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 232, 404, 52),
+                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 270, 404, 52),
             });
 
-            var save = new FlatButton { Text = "Save", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(302, 292, 120, 36) };
+            var save = new FlatButton { Text = "Save", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(302, 330, 120, 36) };
             save.Click += (s, e) => DialogResult = DialogResult.OK;
-            var cancel = new FlatButton { Text = "Cancel", Bounds = new Rectangle(192, 292, 100, 36) };
+            var cancel = new FlatButton { Text = "Cancel", Bounds = new Rectangle(192, 330, 100, 36) };
             cancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
             Controls.Add(save);
             Controls.Add(cancel);
@@ -102,7 +117,7 @@ namespace MidnightManager
             softCover.Moved += (x, y) => (this.looks[MainForm.SoftCoverAlert].X, this.looks[MainForm.SoftCoverAlert].Y) = (x, y);
             overlay.Moved += (x, y) => (this.looks[MainForm.FullCoverAlert].X, this.looks[MainForm.FullCoverAlert].Y) = (x, y);
 
-            ClientSize = new Size(440, 346);
+            ClientSize = new Size(440, 384);
             ResumeLayout(false);
             PerformLayout();
         }
@@ -113,6 +128,12 @@ namespace MidnightManager
             look.Body = look.Body.Trim();
             return look;
         }).ToArray();
+
+        static Label ValueLabel(int y) => new Label
+        {
+            Font = Theme.Bold(10f), ForeColor = Theme.Accent, TextAlign = ContentAlignment.MiddleRight,
+            Bounds = new Rectangle(364, y, 58, 30),
+        };
 
         TextBox Field(int maxLength, int y)
         {
@@ -140,7 +161,11 @@ namespace MidnightManager
             body.Text = looks[tab].Body;
             SendMessage(title.Handle, SetCueBanner, new IntPtr(1), hints[tab].Title);
             SendMessage(body.Handle, SetCueBanner, new IntPtr(1), hints[tab].Body);
+            foreach (var control in textRow) control.Visible = tab != MainForm.NotificationAlert;
             foreach (var control in opacityRow) control.Visible = tab == MainForm.SoftCoverAlert || tab == MainForm.FullCoverAlert;
+            textColor.Color = ColorTranslator.FromHtml(looks[tab].TextColor);
+            textOpacity.Value = looks[tab].TextOpacity;
+            textOpacityValue.Text = textOpacity.Value + " %";
             opacity.Minimum = tab == MainForm.FullCoverAlert ? Settings.MinFullScreenOpacity : 0;
             opacity.Value = looks[tab].Opacity;
             opacityValue.Text = opacity.Value + " %";
@@ -156,11 +181,12 @@ namespace MidnightManager
             int tab = tabs.Selected;
             var look = looks[tab];
             string headline = MainForm.OrBuiltIn(look.Title.Trim(), hints[tab].Title), message = MainForm.OrBuiltIn(look.Body.Trim(), hints[tab].Body);
-            if (tab == MainForm.BannerAlert) banner.ShowStill(screen, headline, message, bannerColor, look.X, look.Y);
+            var ink = MainForm.Ink(look.TextColor, look.TextOpacity);
+            if (tab == MainForm.BannerAlert) banner.ShowStill(screen, headline, message, bannerColor, ink, look.X, look.Y);
             else banner.Hide();
-            if (tab == MainForm.SoftCoverAlert) softCover.ShowStill(screen, headline, message, look.Opacity, look.X, look.Y);
+            if (tab == MainForm.SoftCoverAlert) softCover.ShowStill(screen, headline, message, ink, look.Opacity, look.X, look.Y);
             else softCover.Hide();
-            if (tab == MainForm.FullCoverAlert) overlay.ShowStill(screen, headline, message, look.Opacity, look.X, look.Y);
+            if (tab == MainForm.FullCoverAlert) overlay.ShowStill(screen, headline, message, ink, look.Opacity, look.X, look.Y);
             else overlay.Hide();
         }
 

@@ -19,12 +19,14 @@ namespace MidnightManager
     {
         const int ExTopMost = 0x8, ExTransparent = 0x20, ExToolWindow = 0x80, ExLayered = 0x80000, ExNoActivate = 0x08000000;
         const int UlwAlpha = 2;
+        const float TitlePoints = 30, BodyPoints = 15;
         static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(150), Hold = TimeSpan.FromSeconds(8), FadeOut = TimeSpan.FromMilliseconds(600);
 
         readonly Timer fade = new Timer { Interval = 25 };
         readonly bool editing;
         DateTime shownAt;
         string title = "", body = "";
+        Color ink;
         int opacity;
         double x, y;
         Rectangle block;
@@ -61,25 +63,25 @@ namespace MidnightManager
             }
         }
 
-        public void Present(string title, string body, int opacity, double x, double y)
+        public void Present(string title, string body, Color ink, int opacity, double x, double y)
         {
-            Fill(Screen.FromPoint(Cursor.Position), title, body, opacity, x, y);
+            Fill(Screen.FromPoint(Cursor.Position), title, body, ink, opacity, x, y);
             Draw(0);
             shownAt = DateTime.Now;
             if (!Visible) Show();
             fade.Start();
         }
 
-        public void ShowStill(Screen screen, string title, string body, int opacity, double x, double y)
+        public void ShowStill(Screen screen, string title, string body, Color ink, int opacity, double x, double y)
         {
-            Fill(screen, title, body, opacity, x, y);
+            Fill(screen, title, body, ink, opacity, x, y);
             Draw(255);
             if (!Visible) Show();
         }
 
-        void Fill(Screen screen, string title, string body, int opacity, double x, double y)
+        void Fill(Screen screen, string title, string body, Color ink, int opacity, double x, double y)
         {
-            (this.title, this.body, this.opacity, this.x, this.y) = (title, body, opacity, x, y);
+            (this.title, this.body, this.ink, this.opacity, this.x, this.y) = (title, body, ink, opacity, x, y);
             Bounds = screen.Bounds;
         }
 
@@ -107,7 +109,6 @@ namespace MidnightManager
 
         Bitmap Render()
         {
-            const float TitlePoints = 30, BodyPoints = 15;
             var frame = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(frame))
             using (var titlePath = TextPath(title, "Segoe UI Semibold", TitlePoints, 0))
@@ -136,10 +137,28 @@ namespace MidnightManager
                         g.FillRectangle(fill, block);
                         g.DrawRectangle(edge, block.X, block.Y, block.Width - 1, block.Height - 1);
                     }
-                Outlined(g, titlePath, TitlePoints, Color.White);
-                Outlined(g, bodyPath, BodyPoints, Theme.Text);
+                DrawText(g, titlePath, bodyPath);
             }
             return frame;
+        }
+
+        /// <summary>The text fades as one layer, because a translucent fill would show the outline under its inner edge.</summary>
+        void DrawText(Graphics g, GraphicsPath titlePath, GraphicsPath bodyPath)
+        {
+            using (var layer = new Bitmap(block.Width, block.Height, PixelFormat.Format32bppArgb))
+            using (var fade = new ImageAttributes())
+            {
+                using (var layerGraphics = Graphics.FromImage(layer))
+                {
+                    layerGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    layerGraphics.TranslateTransform(-block.X, -block.Y);
+                    var solid = Color.FromArgb(255, ink);
+                    Outlined(layerGraphics, titlePath, TitlePoints, solid);
+                    Outlined(layerGraphics, bodyPath, BodyPoints, solid);
+                }
+                fade.SetColorMatrix(new ColorMatrix { Matrix33 = ink.A / 255f });
+                g.DrawImage(layer, block, 0, 0, block.Width, block.Height, GraphicsUnit.Pixel, fade);
+            }
         }
 
         GraphicsPath TextPath(string text, string family, float points, float top)

@@ -19,7 +19,7 @@ namespace MidnightManager
         readonly Timer fade = new Timer { Interval = 25 };
         readonly Font titleFont = Theme.Bold(21f), messageFont = Theme.Regular(11f);
         string title = "", message = "";
-        Color color;
+        Color color, ink;
         DateTime shownAt;
         TimeSpan hold;
         Rectangle area;
@@ -69,28 +69,29 @@ namespace MidnightManager
             Theme.StyleWindow(Handle);
         }
 
-        public void Flash(string title, string message, Color color, TimeSpan hold, double x, double y)
+        public void Flash(string title, string message, Color color, Color ink, TimeSpan hold, double x, double y)
         {
             this.hold = hold;
-            Place(Screen.FromPoint(Cursor.Position), title, message, color, x, y);
+            Place(Screen.FromPoint(Cursor.Position), title, message, color, ink, x, y);
             shownAt = DateTime.Now;
             Opacity = 0.05;
             if (!Visible) Show();
             fade.Start();
         }
 
-        public void ShowStill(Screen screen, string title, string message, Color color, double x, double y)
+        public void ShowStill(Screen screen, string title, string message, Color color, Color ink, double x, double y)
         {
-            Place(screen, title, message, color, x, y);
+            Place(screen, title, message, color, ink, x, y);
             Opacity = FullOpacity;
             if (!Visible) Show();
         }
 
-        void Place(Screen screen, string title, string message, Color color, double x, double y)
+        void Place(Screen screen, string title, string message, Color color, Color ink, double x, double y)
         {
             this.title = title;
             this.message = message;
             this.color = color;
+            this.ink = ink;
             area = screen.WorkingArea;
             Location = Placement.Place(Size, area, x, y);
             Invalidate();
@@ -133,11 +134,11 @@ namespace MidnightManager
                 MoonGlyph.Paint(g, icon, tile, MoonGlyph.Gold);
 
             int x = (int)(icon.Right + h * 0.2f), width = Width - x - (int)(h * 0.2f);
-            TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, (int)(h * 0.1f), width, (int)(h * 0.4f)), Color.White,
+            var text = Theme.Faded(ink, color);
+            TextRenderer.DrawText(g, title, titleFont, new Rectangle(x, (int)(h * 0.1f), width, (int)(h * 0.4f)), text,
                 TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             // TextBoxControl hides a partly visible last line, so the ellipsis lands on the last line that fits.
-            TextRenderer.DrawText(g, message, messageFont, new Rectangle(x, (int)(h * 0.52f), width, (int)(h * 0.4f)),
-                Color.FromArgb(232, 232, 245),
+            TextRenderer.DrawText(g, message, messageFont, new Rectangle(x, (int)(h * 0.52f), width, (int)(h * 0.4f)), text,
                 TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
                 TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis);
         }

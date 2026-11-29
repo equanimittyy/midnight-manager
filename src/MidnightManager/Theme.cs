@@ -47,6 +47,9 @@ namespace MidnightManager
             (int)(from.G + (to.G - from.G) * amount),
             (int)(from.B + (to.B - from.B) * amount));
 
+        /// <summary>GDI text ignores alpha, so text on a solid background fades by blending into that background.</summary>
+        public static Color Faded(Color ink, Color background) => Blend(background, ink, ink.A / 255f);
+
         public static Color WithAlpha(Color color, int alpha) => Color.FromArgb(Math.Max(0, Math.Min(255, alpha)), color);
 
         public static Color TierColor(NagTier tier)
