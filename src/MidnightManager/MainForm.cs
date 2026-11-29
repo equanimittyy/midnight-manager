@@ -648,9 +648,8 @@ namespace MidnightManager
         void ShowHistory()
         {
             var now = DateTime.Now;
-            int ramp = (int)Math.Round(nagger.RampLength.TotalMinutes);
-            string rampText = ramp % 60 == 0 ? ramp / 60 + " h" : ramp < 60 ? ramp + " min" : ramp / 60 + " h " + ramp % 60 + " min";
-            string summary = habit.Text + ". Full force comes " + rampText + " after the ideal bedtime.";
+            string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
+                + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
             using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, ClearHistory))
                 dialog.ShowDialog(this);
         }

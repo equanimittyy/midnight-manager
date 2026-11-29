@@ -31,7 +31,7 @@ namespace MidnightManager
             Controls.Add(new Label { Text = summary, Bounds = new Rectangle(18, 16, 484, 20) });
             Controls.Add(new Label
             {
-                Text = "The last " + NightLog.MemoryNights + " nights set how fast the nags climb. Older nights are dimmed.",
+                Text = "Dimmed nights are too old to count.",
                 ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 484, 18),
             });
 
