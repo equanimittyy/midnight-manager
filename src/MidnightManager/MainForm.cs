@@ -780,16 +780,15 @@ namespace MidnightManager
         void Alert()
         {
             lastAlert = DateTime.Now;
-            bool bannerInstead = settings.FullScreen && FullScreenApp.Running;
-            detector.AlertLengthSeconds = AlertLength(settings.Banner || bannerInstead).TotalSeconds;
+            detector.AlertLengthSeconds = AlertLength(settings.Banner).TotalSeconds;
             if (settings.Notification)
                 tray.ShowBalloonTip(4000, LoudTitle(NotificationAlert, settings.NotificationTitle), LoudBody(NotificationAlert, settings.NotificationBody), ToolTipIcon.Warning);
             if (settings.SoftFullScreen) ShowLoudSoftCover();
-            if (settings.FullScreen && !bannerInstead)
+            if (settings.FullScreen)
                 ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody),
                     Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
-            if (settings.Banner || bannerInstead) FlashLoudBanner();
+            if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
         }
 
@@ -895,17 +894,16 @@ namespace MidnightManager
         void Nag(NagTier tier, DateTime now)
         {
             int index = (int)tier;
-            bool bannerInstead = settings.NagFullScreens[index] && FullScreenApp.Running;
             if (settings.NagNotifications[index])
                 tray.ShowBalloonTip(8000, NagTitle(tier, NotificationAlert, settings.NagNotificationTitles), NagBody(tier, NotificationAlert, settings.NagNotificationBodies),
                     tier >= NagTier.Harsh ? ToolTipIcon.Warning : ToolTipIcon.Info);
             if (settings.NagSoftFullScreens[index]) ShowNagSoftCover(tier);
-            if (settings.NagFullScreens[index] && !bannerInstead)
+            if (settings.NagFullScreens[index])
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
                     Ink(settings.NagFullScreenTextColors[index], settings.NagFullScreenTextOpacities[index]), settings.NagFullScreenOpacities[index],
                     settings.NagFullScreenXs[index], settings.NagFullScreenYs[index]);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
-            if (settings.NagBanners[index] || bannerInstead) FlashNagBanner(tier);
+            if (settings.NagBanners[index]) FlashNagBanner(tier);
 
             int sound = settings.NagSounds[index];
             if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)

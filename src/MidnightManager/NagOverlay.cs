@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MidnightManager.Core;
 
@@ -8,7 +9,8 @@ namespace MidnightManager
 {
     /// <summary>
     /// A dark cover over the whole screen, above every window, that cannot be dismissed for a few seconds.
-    /// One click always ends it after that, so it never locks the user out.
+    /// One click always ends it after that, so it never locks the user out. It takes focus from the app in front,
+    /// because an exclusive full-screen game stays above every window until it loses focus.
     /// </summary>
     sealed class NagOverlay : Form
     {
@@ -70,7 +72,16 @@ namespace MidnightManager
             Count();
             countdown.Start();
             Show();
+            TakeFocus();
+        }
+
+        // Windows refuses focus to a background app, but not to a thread that shares the input queue of the window in front.
+        void TakeFocus()
+        {
+            uint own = GetCurrentThreadId(), front = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+            bool attached = AttachThreadInput(own, front, true);
             Activate();
+            if (attached) AttachThreadInput(own, front, false);
         }
 
         /// <summary>The button stays locked, so the preview shows the cover as it first appears, and a disabled button lets the drag through.</summary>
@@ -142,5 +153,10 @@ namespace MidnightManager
             countdown.Stop();
             base.OnFormClosed(e);
         }
+
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint thread, uint targetThread, bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     }
 }
