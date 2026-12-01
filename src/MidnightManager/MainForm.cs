@@ -640,8 +640,9 @@ namespace MidnightManager
 
         void UpdateHabit(DateTime now)
         {
-            var lateness = nights.Lateness(nagger.NightOf(now));
-            nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness);
+            var tonight = nagger.NightOf(now);
+            var lateness = nights.Lateness(tonight);
+            nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness, nights.Improvement(tonight));
             if (lateness.Count == 0)
             {
                 habit.Text = "No nights recorded yet";

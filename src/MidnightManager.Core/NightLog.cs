@@ -111,15 +111,30 @@ namespace MidnightManager.Core
         }
 
         /// <summary>
+        /// Minutes by which the night before tonight beat the mean lateness of the nights before it, or 0. It compares the user
+        /// with their own habit, not with the ideal bedtime, so a night that is still late but earlier than usual counts.
+        /// </summary>
+        public double Improvement(DateTime tonight)
+        {
+            var lastNight = tonight.Date.AddDays(-1);
+            var before = Lateness(lastNight);
+            if (before.Count == 0 || !nights.TryGetValue(lastNight, out var night)) return 0;
+            return Math.Max(0, before.Average() - LatenessOf(lastNight, night));
+        }
+
+        /// <summary>
         /// A late minute costs 2 × harshness / 100 minutes of ramp, and an early minute gives one back. The cost is applied
         /// to each night before the mean, so at a high harshness one late night outweighs an early night of the same size.
+        /// The improvement is added above the floor, because a habit far past the ideal bedtime would otherwise hide it.
         /// </summary>
-        public static TimeSpan Ramp(IReadOnlyCollection<double> lateness, int harshness)
+        public static TimeSpan Ramp(IReadOnlyCollection<double> lateness, int harshness, double improvement)
         {
             if (lateness.Count == 0) return NeutralRamp;
             double habit = lateness.Average(minutes => minutes > 0 ? minutes * 2 * harshness / 100.0 : minutes);
             var ramp = NeutralRamp - TimeSpan.FromMinutes(habit);
-            return ramp < ShortestRamp ? ShortestRamp : ramp > LongestRamp ? LongestRamp : ramp;
+            if (ramp < ShortestRamp) ramp = ShortestRamp;
+            ramp += TimeSpan.FromMinutes(improvement);
+            return ramp > LongestRamp ? LongestRamp : ramp;
         }
     }
 }

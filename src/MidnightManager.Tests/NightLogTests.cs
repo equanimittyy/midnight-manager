@@ -108,13 +108,13 @@ public class NightLogTests
     [InlineData(-300, 240)]
     public void RampShrinksWithLateNightsAndStaysInBounds(double lateness, double rampMinutes)
     {
-        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50));
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50, 0));
     }
 
     [Fact]
     public void RampIsNeutralWithNoHistory()
     {
-        Assert.Equal(NightLog.NeutralRamp, NightLog.Ramp(new double[0], 100));
+        Assert.Equal(NightLog.NeutralRamp, NightLog.Ramp(new double[0], 100, 0));
     }
 
     [Theory]
@@ -123,7 +123,40 @@ public class NightLogTests
     [InlineData(100, 90)]
     public void HarshnessRaisesTheCostOfALateNightOnly(int harshness, double rampMinutes)
     {
-        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { 60.0, -60.0 }, harshness));
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { 60.0, -60.0 }, harshness, 0));
+    }
+
+    [Theory]
+    [InlineData("2026-11-29 00:00", 90)]
+    [InlineData("2026-11-29 01:30", 0)]
+    [InlineData("2026-11-29 03:00", 0)]
+    public void ImprovementIsHowMuchLastNightBeatTheAverageBeforeIt(string lastNight, double minutes)
+    {
+        var log = NightLog.Parse(new[]
+        {
+            "2026-11-26=2026-11-27 02:00,22:00,23:00,06:00",
+            "2026-11-27=2026-11-28 01:00,22:00,23:00,06:00",
+            "2026-11-28=" + lastNight + ",22:00,23:00,06:00",
+        });
+        Assert.Equal(minutes, log.Improvement(Night.AddDays(1)));
+    }
+
+    [Fact]
+    public void NoImprovementWithoutARecordOnEitherSide()
+    {
+        var noLastNight = NightLog.Parse(new[] { "2026-11-27=2026-11-28 01:00,22:00,23:00,06:00" });
+        var nothingBefore = NightLog.Parse(new[] { "2026-11-28=2026-11-28 23:00,22:00,23:00,06:00" });
+        Assert.Equal(0, noLastNight.Improvement(Night.AddDays(1)));
+        Assert.Equal(0, nothingBefore.Improvement(Night.AddDays(1)));
+    }
+
+    [Theory]
+    [InlineData(180, 60, 90)]
+    [InlineData(0, 30, 150)]
+    [InlineData(-60, 120, 240)]
+    public void ImprovementLengthensTheRampAboveTheFloor(double lateness, double improvement, double rampMinutes)
+    {
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50, improvement));
     }
 
     [Fact]
