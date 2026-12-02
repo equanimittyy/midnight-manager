@@ -60,6 +60,7 @@ Nags stop at the "stop nagging" time (5:00 AM by default). Each alert in each ti
 
 These rules protect the user and the people near them:
 
+- **Nobody at the screen.** While the PC is locked, the display is off, or a screen saver runs, no nag shows and no sound plays (`DesktopWatch`). When the user comes back, a nag that came due in that time shows at once. A video player keeps the display on, so a user who watches a video late at night still gets nags.
 - **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
 - **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. If nobody clicks it within 10 seconds, the cover closes by itself, so it does not hold the screen of a user who is asleep or away.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.

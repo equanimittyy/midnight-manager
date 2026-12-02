@@ -40,6 +40,7 @@ namespace MidnightManager
         readonly MicMeter mic = new MicMeter();
         readonly LoudnessDetector detector = new LoudnessDetector();
         readonly NagScheduler nagger = new NagScheduler();
+        readonly DesktopWatch desktop = new DesktopWatch();
         readonly AlertBanner banner = new AlertBanner();
         readonly OvertimeCounter counter = new OvertimeCounter();
         readonly NotifyIcon tray = new NotifyIcon();
@@ -694,7 +695,7 @@ namespace MidnightManager
             UpdateMic(now);
             if (settings.Nag && nagger.IsActive(now) && nights.Observe(nagger, now, now - UserIdle.Duration)) SaveNights();
             UpdateHabit(now);
-            if (NagActive(now))
+            if (NagActive(now) && !desktop.Hidden)
             {
                 var tier = nagger.Poll(now);
                 if (tier != null) Nag(tier.Value, now);
