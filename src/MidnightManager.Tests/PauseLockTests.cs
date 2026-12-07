@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using MidnightManager.Core;
 using Xunit;
 
@@ -41,5 +43,30 @@ public class PauseLockTests
     public void CustomTextLosesItsLineBreaks()
     {
         Assert.Equal("One line. Two line.", PauseLock.TextOf("One line.\r\nTwo line."));
+    }
+
+    [Theory]
+    [InlineData(100, 0, 0)]
+    [InlineData(100, 3, 150)]
+    [InlineData(100, 8, 400)]
+    [InlineData(100, 30, 400)]
+    [InlineData(600, 5, 0)]
+    public void PenaltyAddsFiftyWordsPerPauseUpToTheCap(int textWords, int pausedNights, int expected)
+    {
+        Assert.Equal(expected, PauseLock.PenaltyCount(string.Join(" ", Enumerable.Repeat("word", textWords)), pausedNights));
+    }
+
+    [Fact]
+    public void WithPenaltyAppendsTheRandomWordsAfterTheText()
+    {
+        string text = PauseLock.WithPenalty("Go to  bed.", 2, new Random(7));
+        Assert.StartsWith("Go to bed. ", text);
+        Assert.Equal(3 + 2 * PauseLock.PenaltyPerPause, PauseLock.WordCount(text));
+    }
+
+    [Fact]
+    public void NoPauseMeansNoPenalty()
+    {
+        Assert.Equal("Go to bed.", PauseLock.WithPenalty("Go to bed.", 0, new Random(7)));
     }
 }

@@ -61,7 +61,8 @@ namespace MidnightManager
         Toggle quietToggle, nagAutoStart, nagLock;
         Stepper nagAutoStartAt;
         CueTextBox nagLockText;
-        Label nagLockWords, scheduleLockHint, settingsLockHint;
+        Label nagLockWords, nagLockPenalty, scheduleLockHint, settingsLockHint;
+        readonly Random random = new Random();
 
         Readout levelReadout;
         SegmentBar levelBar;
@@ -397,7 +398,7 @@ namespace MidnightManager
                 Bounds = new Rectangle(16, 26, inner, 20),
             };
             habit.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowHistory(); };
-            tips.SetToolTip(habit, "Your last 2 weeks at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night, or right-click to clear the history.");
+            tips.SetToolTip(habit, "Your last 30 nights at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night, or right-click to clear the history.");
             AddResetMenu(habit, () => nights.ToLines().Any(), () => ClearHistory(this), "Clear history");
             ladder.Controls.Add(habit);
             for (int i = 0; i < tierRows.Length; i++)
@@ -456,7 +457,7 @@ namespace MidnightManager
             nagLockText = new CueTextBox
             {
                 Cue = PauseLock.DefaultText, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text,
-                BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 64),
+                BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 90),
             };
             nagLockText.HandleCreated += (s, e) => Theme.DarkScrollBars(nagLockText.Handle);
             nagLockText.TextChanged += (s, e) =>
@@ -467,6 +468,7 @@ namespace MidnightManager
                 ShowLockWords();
             };
             lockCard.Controls.Add(nagLockText);
+            nagLockPenalty = Hint(lockCard, "", 16, reset.Bottom - 82, inner, 20);
             Hint(lockCard, "Leave the box empty for the built-in text. Line breaks count as spaces.", 16, reset.Bottom - 56, inner, 40);
         }
 
@@ -684,7 +686,7 @@ namespace MidnightManager
 
         bool ClearHistory(IWin32Window owner)
         {
-            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed.", Text,
+            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and a pause adds no penalty words.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             nights.Clear();
             SaveNights();
@@ -706,12 +708,22 @@ namespace MidnightManager
             var tonight = nagger.NightOf(now);
             var lateness = nights.Lateness(tonight);
             nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness, nights.Improvement(tonight));
+            ShowPenalty(tonight);
             if (lateness.Count == 0)
             {
                 habit.Text = "No nights recorded yet";
                 return;
             }
             habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
+        }
+
+        void ShowPenalty(DateTime tonight)
+        {
+            int paused = nights.PausedNights(tonight);
+            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), paused);
+            nagLockPenalty.ForeColor = paused > 0 ? Theme.Amber : Theme.Muted;
+            nagLockPenalty.Text = paused == 0 ? "No paused nights in the last " + NightLog.MemoryNights + "."
+                : paused + (paused == 1 ? " paused night" : " paused nights") + " in the last " + NightLog.MemoryNights + ": +" + words + " random words.";
         }
 
         void Apply()
@@ -776,7 +788,12 @@ namespace MidnightManager
                 Apply();
             }
             UpdateMic(now);
-            if (settings.Nag && nagger.IsActive(now) && nights.Observe(nagger, now, now - UserIdle.Duration)) SaveNights();
+            if (settings.Nag && nagger.IsActive(now))
+            {
+                bool changed = nights.Observe(nagger, now, now - UserIdle.Duration);
+                if (nagPaused) changed |= nights.MarkPaused(nagger, now);
+                if (changed) SaveNights();
+            }
             UpdateHabit(now);
             if (NagActive(now) && !desktop.Hidden)
             {
@@ -1322,7 +1339,8 @@ namespace MidnightManager
         {
             askingPause = true;
             string until = settings.NagAutoStart ? "until " + TimeWindow.Format(settings.NagAutoStartAt) : "until you resume them";
-            using (var dialog = new PauseLockDialog(PauseLock.TextOf(settings.NagLockText), until))
+            int paused = nights.PausedNights(nagger.NightOf(DateTime.Now));
+            using (var dialog = new PauseLockDialog(PauseLock.WithPenalty(PauseLock.TextOf(settings.NagLockText), paused, random), until))
             {
                 bool earned = dialog.ShowDialog(Visible ? this : null) == DialogResult.OK;
                 askingPause = false;
@@ -1330,7 +1348,7 @@ namespace MidnightManager
             }
         }
 
-        void ShowLockWords() => nagLockWords.Text = PauseLock.TextOf(settings.NagLockText).Split(' ').Length + " words";
+        void ShowLockWords() => nagLockWords.Text = PauseLock.WordCount(PauseLock.TextOf(settings.NagLockText)) + " words";
 
         public void ShowWindow()
         {

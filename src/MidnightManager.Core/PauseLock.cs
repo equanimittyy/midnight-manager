@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace MidnightManager.Core
 {
@@ -8,6 +9,20 @@ namespace MidnightManager.Core
     /// </summary>
     public static class PauseLock
     {
+        public const int PenaltyPerPause = 50, MaxWords = 500;
+
+        // Short, common words, so the penalty costs typing time rather than spelling skill.
+        static readonly string[] PenaltyWords =
+        {
+            "apple", "bed", "blanket", "book", "bright", "calm", "chair", "clock", "cloud", "cold", "dark", "dawn", "deep", "door",
+            "dream", "dusk", "early", "eyes", "field", "floor", "glass", "green", "hall", "heavy", "hill", "home", "hour", "house",
+            "lake", "lamp", "late", "leaf", "light", "long", "low", "moon", "morning", "night", "north", "ocean", "open", "paper",
+            "path", "pillow", "plain", "quiet", "rain", "rest", "river", "road", "room", "round", "salt", "sand", "sheet", "shore",
+            "short", "silent", "sleep", "slow", "small", "snow", "soft", "south", "star", "still", "stone", "storm", "street", "sun",
+            "table", "tea", "tired", "town", "tree", "valley", "wall", "warm", "water", "wave", "west", "wind", "window", "winter",
+            "wood", "yawn", "yellow", "yesterday",
+        };
+
         public const string DefaultText =
             "I am choosing to stay up tonight instead of going to bed. I know that every hour I lose now comes out of " +
             "tomorrow, and that tomorrow I will be tired, slow, and short with the people around me. I know that nothing " +
@@ -32,5 +47,17 @@ namespace MidnightManager.Core
         }
 
         public static bool Matches(string target, string typed) => Normalize(target) == Normalize(typed);
+
+        public static int WordCount(string text) => Normalize(text).Split(' ').Count(word => word.Length > 0);
+
+        public static int PenaltyCount(string text, int pausedNights) =>
+            Math.Max(0, Math.Min(PenaltyPerPause * pausedNights, MaxWords - WordCount(text)));
+
+        /// <summary>The penalty words are random each time, so they cannot be learned by heart.</summary>
+        public static string WithPenalty(string text, int pausedNights, Random random)
+        {
+            var words = Enumerable.Range(0, PenaltyCount(text, pausedNights)).Select(_ => PenaltyWords[random.Next(PenaltyWords.Length)]);
+            return string.Join(" ", new[] { Normalize(text) }.Concat(words));
+        }
     }
 }

@@ -13,7 +13,7 @@ namespace MidnightManager
         const int RowHeight = 30;
         readonly Panel list;
 
-        public HistoryDialog(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness)> nights, string summary, Func<IWin32Window, bool> clear)
+        public HistoryDialog(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> nights, string summary, Func<IWin32Window, bool> clear)
         {
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
@@ -28,14 +28,14 @@ namespace MidnightManager
             StartPosition = FormStartPosition.CenterParent;
             KeyPreview = true;
 
-            Controls.Add(new Label { Text = summary, Bounds = new Rectangle(18, 16, 484, 20) });
+            Controls.Add(new Label { Text = summary, Bounds = new Rectangle(18, 16, 564, 20) });
             Controls.Add(new Label
             {
                 Text = "Dimmed nights are too old to count.",
-                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 484, 18),
+                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 564, 18),
             });
 
-            list = new Panel { AutoScroll = true, Bounds = new Rectangle(12, 88, 496, 360) };
+            list = new Panel { AutoScroll = true, Bounds = new Rectangle(12, 88, 576, 360) };
             int width = list.Width - SystemInformation.VerticalScrollBarWidth;
             int center = list.Left + NightRow.BarCenter(width);
             Controls.Add(new Label
@@ -51,12 +51,12 @@ namespace MidnightManager
 
             var clearButton = new FlatButton { Text = "Clear history", Bounds = new Rectangle(18, 462, 130, 36) };
             clearButton.Click += (s, e) => { if (clear(this)) Close(); };
-            var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(382, 462, 120, 36) };
+            var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(462, 462, 120, 36) };
             close.Click += (s, e) => Close();
             Controls.Add(clearButton);
             Controls.Add(close);
 
-            ClientSize = new Size(520, 516);
+            ClientSize = new Size(600, 516);
             ResumeLayout(false);
             PerformLayout();
         }
@@ -96,10 +96,10 @@ namespace MidnightManager
         const float Reach = 180;
         const float BarStart = 0.72f, BarEnd = 0.98f;
         readonly Font font = Theme.Regular(9f);
-        readonly (DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness) night;
+        readonly (DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused) night;
         readonly bool old;
 
-        public NightRow((DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness) night, bool old)
+        public NightRow((DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused) night, bool old)
         {
             this.night = night;
             this.old = old;
@@ -115,16 +115,17 @@ namespace MidnightManager
             var g = Begin(e);
             var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             Color text = old ? Theme.Dim : Theme.Text, detail = old ? Theme.Dim : Theme.Muted;
-            Write(g, night.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture), font, Column(0.02f, 0.19f), text, flags);
+            Write(g, night.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture), font, Column(0.02f, 0.17f), text, flags);
             if (night.Bedtime != null)
             {
-                Write(g, TimeWindow.Format((int)night.Bedtime.Value.TimeOfDay.TotalMinutes), font, Column(0.20f, 0.35f), text, flags);
-                Write(g, HistoryDialog.DescribeLateness(night.Lateness.Value), font, Column(0.36f, 0.54f), detail, flags);
-                Write(g, "vs " + TimeWindow.Format(night.IdealMinute.Value), font, Column(0.55f, 0.71f), Theme.Dim, flags);
+                Write(g, TimeWindow.Format((int)night.Bedtime.Value.TimeOfDay.TotalMinutes), font, Column(0.18f, 0.31f), text, flags);
+                Write(g, HistoryDialog.DescribeLateness(night.Lateness.Value), font, Column(0.32f, 0.46f), detail, flags);
+                Write(g, "vs " + TimeWindow.Format(night.IdealMinute.Value), font, Column(0.47f, 0.60f), Theme.Dim, flags);
+                if (night.Paused) Write(g, "Paused", font, Column(0.61f, 0.71f), old ? Theme.Dim : Theme.Amber, flags);
             }
             else
             {
-                Write(g, "No record", font, Column(0.20f, 0.54f), Theme.Dim, flags);
+                Write(g, "No record", font, Column(0.18f, 0.46f), Theme.Dim, flags);
             }
 
             float center = BarCenter(Width), half = Width * (BarEnd - BarStart) / 2;

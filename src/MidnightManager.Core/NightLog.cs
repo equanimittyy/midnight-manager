@@ -6,26 +6,27 @@ using System.Linq;
 namespace MidnightManager.Core
 {
     /// <summary>
-    /// The observed bedtime of each night (its last keyboard or mouse input), keyed by the date on which the
-    /// night's nag window starts, and the nag ramp that the recent nights call for. Each night keeps the schedule
-    /// that was in effect then, so a later change to the schedule does not rewrite how late past nights were.
-    /// Only these times are stored, and they never leave the PC.
+    /// The observed bedtime of each night (its last keyboard or mouse input) and whether nags were paused that night,
+    /// keyed by the date on which the night's nag window starts, and the nag ramp that the recent nights call for. Each
+    /// night keeps the schedule that was in effect then, so a later change to the schedule does not rewrite how late past
+    /// nights were. Only these values are stored, and they never leave the PC.
     /// </summary>
     public sealed class NightLog
     {
-        public const int MemoryNights = 14;
+        public const int MemoryNights = 30;
         public const int KeptNights = 90;
         /// <summary>An idle gap this long that starts inside the window is sleep, so later input is an early start to the day.</summary>
         public static readonly TimeSpan SleepGap = TimeSpan.FromHours(3);
         public static readonly TimeSpan NeutralRamp = TimeSpan.FromHours(2);
         public static readonly TimeSpan ShortestRamp = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan LongestRamp = TimeSpan.FromHours(4);
-        const string NightFormat = "yyyy-MM-dd", BedtimeFormat = "yyyy-MM-dd HH:mm", ClockFormat = @"hh\:mm";
+        const string NightFormat = "yyyy-MM-dd", BedtimeFormat = "yyyy-MM-dd HH:mm", ClockFormat = @"hh\:mm", PausedMark = "paused";
 
         struct Night
         {
             public DateTime Bedtime;
             public int StartMinute, BedtimeMinute, StopMinute;
+            public bool Paused;
         }
 
         readonly SortedDictionary<DateTime, Night> nights = new SortedDictionary<DateTime, Night>();
@@ -40,10 +41,11 @@ namespace MidnightManager.Core
                 if (parts.Length != 2 || !DateTime.TryParseExact(parts[0].Trim(), NightFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                     continue;
                 var values = parts[1].Split(',');
-                if (values.Length == 4
+                bool paused = values.Length == 5 && values[4].Trim() == PausedMark;
+                if ((values.Length == 4 || paused)
                     && DateTime.TryParseExact(values[0].Trim(), BedtimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var bedtime)
                     && TryClock(values[1], out int start) && TryClock(values[2], out int ideal) && TryClock(values[3], out int stop))
-                    log.nights[date] = new Night { Bedtime = bedtime, StartMinute = start, BedtimeMinute = ideal, StopMinute = stop };
+                    log.nights[date] = new Night { Bedtime = bedtime, StartMinute = start, BedtimeMinute = ideal, StopMinute = stop, Paused = paused };
             }
             return log;
         }
@@ -58,7 +60,8 @@ namespace MidnightManager.Core
         static string Clock(int minute) => TimeSpan.FromMinutes(minute).ToString(ClockFormat, CultureInfo.InvariantCulture);
 
         public IEnumerable<string> ToLines() => nights.Select(pair => pair.Key.ToString(NightFormat, CultureInfo.InvariantCulture) + "=" + string.Join(",",
-            pair.Value.Bedtime.ToString(BedtimeFormat, CultureInfo.InvariantCulture), Clock(pair.Value.StartMinute), Clock(pair.Value.BedtimeMinute), Clock(pair.Value.StopMinute)));
+            pair.Value.Bedtime.ToString(BedtimeFormat, CultureInfo.InvariantCulture), Clock(pair.Value.StartMinute), Clock(pair.Value.BedtimeMinute), Clock(pair.Value.StopMinute))
+            + (pair.Value.Paused ? "," + PausedMark : ""));
 
         public void Clear() => nights.Clear();
 
@@ -81,9 +84,26 @@ namespace MidnightManager.Core
             {
                 foreach (var old in nights.Keys.Where(key => key < date.AddDays(-KeptNights)).ToList()) nights.Remove(old);
             }
-            nights[date] = new Night { Bedtime = lastInput, StartMinute = schedule.StartMinute, BedtimeMinute = schedule.BedtimeMinute, StopMinute = schedule.StopMinute };
+            nights[date] = new Night
+            {
+                Bedtime = lastInput, StartMinute = schedule.StartMinute, BedtimeMinute = schedule.BedtimeMinute, StopMinute = schedule.StopMinute,
+                Paused = night.Paused,
+            };
             return true;
         }
+
+        /// <summary>Marks tonight as paused and returns true the first time. Tonight has a record once it has been observed.</summary>
+        public bool MarkPaused(NagScheduler schedule, DateTime now)
+        {
+            var date = schedule.StartOfNight(now).Date;
+            if (!nights.TryGetValue(date, out var night) || night.Paused) return false;
+            night.Paused = true;
+            nights[date] = night;
+            return true;
+        }
+
+        public int PausedNights(DateTime tonight) => nights
+            .Count(pair => pair.Value.Paused && pair.Key >= tonight.Date.AddDays(-MemoryNights) && pair.Key < tonight.Date);
 
         /// <summary>The lateness of each recorded night in the <see cref="MemoryNights"/> nights before tonight. Tonight is left out, so its ramp stays the same all night.</summary>
         public List<double> Lateness(DateTime tonight) => nights
@@ -91,12 +111,14 @@ namespace MidnightManager.Core
             .Select(pair => LatenessOf(pair.Key, pair.Value)).ToList();
 
         /// <summary>Every calendar night from the one before tonight back to the oldest stored night, newest first. A night with no record has only its date.</summary>
-        public List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness)> History(DateTime tonight)
+        public List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> History(DateTime tonight)
         {
-            var history = new List<(DateTime, DateTime?, int?, double?)>();
+            var history = new List<(DateTime, DateTime?, int?, double?, bool)>();
             if (nights.Count == 0) return history;
             for (var date = tonight.Date.AddDays(-1); date >= nights.Keys.First(); date = date.AddDays(-1))
-                history.Add(nights.TryGetValue(date, out var night) ? (date, night.Bedtime, night.BedtimeMinute, LatenessOf(date, night)) : (date, null, null, null));
+                history.Add(nights.TryGetValue(date, out var night)
+                    ? (date, night.Bedtime, night.BedtimeMinute, LatenessOf(date, night), night.Paused)
+                    : (date, null, null, null, false));
             return history;
         }
 
