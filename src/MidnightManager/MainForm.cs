@@ -703,7 +703,7 @@ namespace MidnightManager
             var now = DateTime.Now;
             string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
                 + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
-            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
+            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, Penalty(nagger.NightOf(now)), NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
                 dialog.ShowDialog(this);
         }
 
@@ -721,13 +721,12 @@ namespace MidnightManager
             habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
         }
 
-        void ShowPenalty(DateTime tonight)
+        void ShowPenalty(DateTime tonight) => (nagLockPenalty.Text, nagLockPenalty.ForeColor) = Penalty(tonight);
+
+        (string Text, Color Color) Penalty(DateTime tonight)
         {
-            int paused = nights.PausedNights(tonight);
-            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), paused);
-            nagLockPenalty.ForeColor = paused > 0 ? Theme.Amber : Theme.Muted;
-            nagLockPenalty.Text = paused == 0 ? "No paused nights in the last " + NightLog.MemoryNights + "."
-                : paused + (paused == 1 ? " paused night" : " paused nights") + " in the last " + NightLog.MemoryNights + ": +" + words + " random words.";
+            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), nights.PausedNights(tonight));
+            return ("Additional penalty to pause: " + words + (words == 1 ? " word" : " words"), words > 0 ? Theme.Amber : Theme.Muted);
         }
 
         void Apply()

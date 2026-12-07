@@ -139,7 +139,7 @@ A night counts as paused when nags were paused at some time inside that night's 
 
 Each paused night in the 30 nights before tonight adds 50 random words after the lock text (`PauseLock.WithPenalty`). The total stops at 500 words, and a custom text that is already longer gets no penalty. The words are short common words, new each time the lock dialog opens, so they cannot be learned by heart. Tonight does not count, so a second pause tonight costs the same as the first. The penalty applies only while the nag lock is on.
 
-The Nag lock card shows the number of paused nights in the last 30 and the number of penalty words, and the history window shows "Paused" in the row of each paused night.
+The Nag lock card and the top of the history window show the number of penalty words, as "Additional penalty to pause: 150 words". The history window also shows "Paused" in the row of each paused night.
 
 ## Full-screen covers
 
