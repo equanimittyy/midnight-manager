@@ -60,7 +60,7 @@ namespace MidnightManager
         ToolStripMenuItem pauseItem, quitItem;
         Toggle quietToggle, nagAutoStart, nagLock;
         Stepper nagAutoStartAt;
-        TextBox nagLockText;
+        CueTextBox nagLockText;
         Label nagLockWords, scheduleLockHint, settingsLockHint;
 
         Readout levelReadout;
@@ -218,7 +218,7 @@ namespace MidnightManager
 
             var live = new Card { Text = "Live level", Bounds = new Rectangle(m, 0, col, pageHeight - MicHeight - gap) };
             page.Controls.Add(live);
-            levelReadout = new Readout { Bounds = new Rectangle(16, 28, inner, 56) };
+            levelReadout = new Readout { StateFirst = true, Bounds = new Rectangle(16, 28, inner, 56) };
             live.Controls.Add(levelReadout);
             levelBar = new SegmentBar { Bounds = new Rectangle(16, 92, inner, 46) };
             levelBar.ColorAt = center => center >= settings.Threshold ? Theme.Red : center >= settings.Threshold * 0.85 ? Theme.Amber : Theme.Green;
@@ -435,10 +435,10 @@ namespace MidnightManager
 
             var reset = new Card { Text = "Reset", Bounds = new Rectangle(m, resume.Bottom + gap, col, 112) };
             page.Controls.Add(reset);
-            resetButton = new FlatButton { Text = "Reset all to default", Bounds = new Rectangle(16, 32, 180, 32) };
+            resetButton = new FlatButton { Text = "Reset all settings to default", Bounds = new Rectangle(16, 32, 230, 32) };
             resetButton.Click += (s, e) => ResetAll();
             reset.Controls.Add(resetButton);
-            Hint(reset, "Your bedtime history stays.", 16, 74, inner, 20);
+            Hint(reset, "Sets every setting on every tab back to its default.", 16, 74, inner, 20);
 
             settingsLockHint = Hint(page, "Nagging is on. Pause nags to change the auto-start or the nag lock, or to reset.", m, reset.Bottom + gap, col, 40);
             settingsLockHint.ForeColor = Theme.Amber;
@@ -449,23 +449,21 @@ namespace MidnightManager
             Note(lockCard, "Text to retype", 16, 66, Theme.Muted);
             nagLockWords = new Label { ForeColor = Theme.Muted, TextAlign = ContentAlignment.TopRight, Bounds = new Rectangle(col - 16 - 150, 66, 150, 20) };
             lockCard.Controls.Add(nagLockWords);
-            nagLockText = new TextBox
+            nagLockText = new CueTextBox
             {
-                Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text,
+                Cue = PauseLock.DefaultText, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text,
                 BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 64),
             };
             nagLockText.HandleCreated += (s, e) => Theme.DarkScrollBars(nagLockText.Handle);
             nagLockText.TextChanged += (s, e) =>
             {
                 if (loading) return;
-                string text = PauseLock.Normalize(nagLockText.Text);
-                settings.NagLockText = text == PauseLock.DefaultText ? "" : text;
+                settings.NagLockText = PauseLock.Normalize(nagLockText.Text);
                 SaveSettings();
                 ShowLockWords();
             };
-            nagLockText.Leave += (s, e) => { if (PauseLock.Normalize(nagLockText.Text).Length == 0) nagLockText.Text = PauseLock.DefaultText; };
             lockCard.Controls.Add(nagLockText);
-            Hint(lockCard, "Clear the box to get the built-in text back. Line breaks count as spaces.", 16, reset.Bottom - 56, inner, 40);
+            Hint(lockCard, "Leave the box empty for the built-in text. Line breaks count as spaces.", 16, reset.Bottom - 56, inner, 40);
         }
 
         PaletteButton AddPalette(Control parent, Rectangle bounds, string tip, Func<string> current, Func<string> fallback, Action<string> choose)
@@ -605,7 +603,7 @@ namespace MidnightManager
             nagAutoStart.Checked = settings.NagAutoStart;
             nagAutoStartAt.Value = settings.NagAutoStartAt;
             nagLock.Checked = settings.NagLock;
-            nagLockText.Text = PauseLock.TextOf(settings.NagLockText);
+            nagLockText.Text = settings.NagLockText;
             autostart.Checked = Autostart.Enabled;
             loading = false;
             ShowLockWords();
@@ -1221,7 +1219,7 @@ namespace MidnightManager
             }
             else if (nagPaused)
             {
-                nagReadout.Display("–", "", "Paused", Theme.Amber);
+                nagReadout.Display("Paused", "", "", Theme.Amber);
                 nagBar.Level = 0;
                 nextNag.Text = settings.NagAutoStart ? "Paused until " + TimeWindow.Format((int)PauseEnd.TimeOfDay.TotalMinutes) + "." : "Paused. Resume to nag again.";
             }

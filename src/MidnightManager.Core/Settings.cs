@@ -84,7 +84,7 @@ namespace MidnightManager.Core
         public double NagCounterX = 1;
         public double NagCounterY = 0;
         public bool NagAutoStart = true;
-        public int NagAutoStartAt = 12 * 60;
+        public int NagAutoStartAt = 9 * 60;
         public bool NagLock = true;
         // Empty text means the built-in text.
         public string NagLockText = "";

@@ -8,7 +8,8 @@ namespace MidnightManager
 {
     /// <summary>
     /// Asks the user to retype the lock text before nags pause. The part typed correctly turns green and the first typo
-    /// turns red, so a long text stays possible to finish. Paste is off, so the text must be typed.
+    /// turns red, and typing stops until the typo is deleted, so a long text stays possible to finish. Paste is off, so
+    /// the text must be typed.
     /// </summary>
     sealed class PauseLockDialog : Form
     {
@@ -22,6 +23,7 @@ namespace MidnightManager
         readonly TextBox typed;
         readonly Label progress;
         readonly FlatButton pause;
+        bool typo;
 
         public PauseLockDialog(string text, string until)
         {
@@ -58,6 +60,7 @@ namespace MidnightManager
                 Font = Theme.Regular(10.5f), Bounds = new Rectangle(18, 206, 484, 150),
             };
             typed.TextChanged += (s, e) => Check();
+            typed.KeyPress += (s, e) => { if (typo && e.KeyChar != '\b') e.Handled = true; };
             Controls.Add(typed);
             // A click on the shown text would otherwise take the focus from the box to type in.
             shown.GotFocus += (s, e) => typed.Focus();
@@ -79,8 +82,8 @@ namespace MidnightManager
 
         void Check()
         {
-            int matched = PauseLock.Matched(target, typed.Text), length = PauseLock.Normalize(typed.Text).Length;
-            bool typo = matched < length;
+            int matched = PauseLock.Matched(target, typed.Text);
+            typo = matched < PauseLock.Normalize(typed.Text).Length;
 
             SendMessage(shown.Handle, SetRedraw, IntPtr.Zero, IntPtr.Zero);
             shown.SelectAll();
@@ -100,9 +103,7 @@ namespace MidnightManager
             shown.Invalidate();
 
             progress.ForeColor = typo ? Theme.Red : Theme.Muted;
-            progress.Text = !typo ? matched + " of " + target.Length + " characters."
-                : matched < target.Length ? "Typo at character " + (matched + 1) + ". Fix it to go on."
-                : "Remove the extra text at the end.";
+            progress.Text = matched + " of " + target.Length + " characters";
             pause.Enabled = PauseLock.Matches(target, typed.Text);
         }
 

@@ -24,7 +24,7 @@ The look follows CPU-Z: flat, square, and solid, on a dark palette. Every contro
 - **Accent bar.** One solid blue bar (`Theme.Accent`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it.
 - **Cards.** Each group of controls is a `Card`: a square frame with its caption in the top edge, like a group box.
 - **Status bar.** The bar at the bottom shows the version, the status text with a square colour marker, the test button of the open tab ("Test alert" or "Test nag"), and the pause button.
-- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. A state, such as "Quiet" or "Paused", is a square tag with a solid fill (`Theme.DrawTag`).
+- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text to the left of the level, in a column of fixed width, so that the level does not move when the state changes.
 
 All edges are 1 px and filled, not stroked (`Theme.Box`), so they stay sharp under anti-aliasing.
 
@@ -104,6 +104,8 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
+The Ladder card has one box for each tier, filled with the colour of that tier. A white edge marks the tier that nags now. A click on a box opens the settings of that tier, and the play button next to it shows that tier's nag.
+
 The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
 
 Clicking it opens the history window (`HistoryDialog`). The window has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". Nights older than the 14 that set the ramp are dimmed. The window also has a "Clear history" button.
@@ -112,21 +114,21 @@ Clicking it opens the history window (`HistoryDialog`). The window has one row f
 
 The pause button in the status bar, and the pause item in the tray menu, pause nags only. Quiet hours have their own switch. While nags are paused, no nag shows and no nag sound plays. The app still observes the night for the [habit](#habit).
 
-To pause, the user must retype the nag lock text in `PauseLockDialog`. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
+To pause, the user must retype the nag lock text in `PauseLockDialog`. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the character counter under the box. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
 
-The Nag lock card on the Settings tab turns the lock on and off (on by default) and holds the text. Empty text means the built-in text, which has about 100 words. The text keeps no line breaks, because the settings file has one line for each value.
+The Nag lock card on the Settings tab turns the lock on and off (on by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
 
 **Locked state.** Nags are locked while nagging is on and nags are not paused (`MainForm.NagsLocked`). Each way to stop the nags then waits for a pause, so it costs the lock text. While nags are locked, these controls are disabled, and an amber hint tells the user to pause nags first:
 
 - the "Nag me to go to bed" switch, so nagging turns off only after a pause,
 - the start time, the ideal bedtime, and the stop time,
 - every control of the Auto-start and Nag lock cards,
-- "Reset all to default",
+- "Reset all settings to default",
 - "Quit" in the tray menu.
 
 The tier settings and the harshness stay free.
 
-**Auto-start.** The Auto-start card on the Settings tab has "Resume paused nags at" and a time (on and 12:00 PM by default). A pause ends at the first such time after the pause started (`TimeWindow.NextAt`), so a pause skips one night only. With auto-start off, a pause lasts until the user resumes.
+**Auto-start.** The Auto-start card on the Settings tab has "Resume paused nags at" and a time (on and 9:00 AM by default). A pause ends at the first such time after the pause started (`TimeWindow.NextAt`), so a pause skips one night only. With auto-start off, a pause lasts until the user resumes.
 
 The pause is kept in memory only, so a restart of the app resumes nags. The app stores no other record of the user's nights than the time of the last input. Turning nagging off ends a pause, so nagging that is turned on again is not paused.
 
@@ -191,9 +193,9 @@ If the file is gone or Windows can no longer play it, the app plays the built-in
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
-The "Reset all to default" button, on the Settings tab, asks the user to confirm and then replaces every value in this file with its default. It is disabled while nags are [locked](#pause-and-nag-lock). It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
+The "Reset all settings to default" button, on the Settings tab, asks the user to confirm and then replaces every value in this file with its default. It is disabled while nags are [locked](#pause-and-nag-lock). It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
 
-The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the history window can show about 3 months while the ramp uses only the last 14. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
+The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the history window can show about 3 months while the ramp uses only the last 14. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, and it stays on the PC. "Reset all settings to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
 
 The per-tier nag settings are comma-separated lists with one value for each tier, Gentle first. For example, `NagBanners=False,True,True,False` turns on the banner for the Firm and Harsh tiers. A backslash escapes a comma or a backslash inside a value, so custom text can contain commas. A list with the wrong number of values, or with one value that does not parse, keeps its default.
 

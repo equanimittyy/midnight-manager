@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MidnightManager.Core;
 
@@ -678,6 +679,47 @@ namespace MidnightManager
         }
     }
 
+    /// <summary>
+    /// Shows its built-in text (Cue) greyed out while it is empty. Windows draws a cue banner only in a single-line
+    /// text box, so this box paints its own, inside the edit control's formatting rectangle so that it lines up with typed text.
+    /// </summary>
+    sealed class CueTextBox : TextBox
+    {
+        const int WmPaint = 0x000F, EmGetRect = 0x00B2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref Rect lParam);
+
+        string cue = "";
+
+        public string Cue
+        {
+            get => cue;
+            set { cue = value; Invalidate(); }
+        }
+
+        // The edit control repaints only the lines it changed, which would leave stale cue text on the other lines.
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != WmPaint || TextLength > 0 || cue.Length == 0) return;
+            var area = new Rect();
+            SendMessage(Handle, EmGetRect, IntPtr.Zero, ref area);
+            using (var g = CreateGraphics())
+                TextRenderer.DrawText(g, cue, Font, Rectangle.FromLTRB(area.Left, area.Top, area.Right, area.Bottom), Theme.Dim,
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+        }
+    }
+
     sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     {
         public DarkMenuRenderer() : base(new DarkMenuColors()) { RoundedEdges = false; }
@@ -706,9 +748,15 @@ namespace MidnightManager
 
     sealed class Readout : SkinnedControl
     {
-        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), tag = Theme.Bold(9f);
+        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), tag = Theme.Bold(9f), label = Theme.Bold(12f);
         string headline = "–", suffix = "", state = "";
         Color stateColor = Theme.Muted;
+
+        /// <summary>
+        /// When set, the state is coloured text in a fixed column left of the headline, instead of a tag at the right. The
+        /// column has a fixed width, so the headline does not jump sideways when the state text changes.
+        /// </summary>
+        public bool StateFirst;
 
         public void Display(string headline, string suffix, string state, Color stateColor)
         {
@@ -730,18 +778,25 @@ namespace MidnightManager
             var g = Begin(e);
             const TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.Top;
             var size = TextRenderer.MeasureText(g, headline, big, Size.Empty, TextFormatFlags.NoPadding);
-            int top = (Height - size.Height) / 2;
-            Write(g, headline, big, new Rectangle(0, top, size.Width + 4, size.Height), Theme.Text, flags);
+            int top = (Height - size.Height) / 2, baseline = (int)(top + Ascent(g, big)), left = StateFirst ? (int)(Width * 0.45f) : 0;
+            Write(g, headline, big, new Rectangle(left, top, size.Width + 4, size.Height), Theme.Text, flags);
 
             if (suffix.Length > 0)
             {
-                int baseline = (int)(top + Ascent(g, big));
                 var suffixSize = TextRenderer.MeasureText(g, suffix, small, Size.Empty, TextFormatFlags.NoPadding);
-                var at = new Rectangle(size.Width + (int)(6 * Theme.Scale), baseline - (int)Ascent(g, small), suffixSize.Width + 4, suffixSize.Height);
+                var at = new Rectangle(left + size.Width + (int)(6 * Theme.Scale), baseline - (int)Ascent(g, small), suffixSize.Width + 4, suffixSize.Height);
                 Write(g, suffix, small, at, Theme.Dim, flags);
             }
 
-            if (state.Length > 0) Theme.DrawTag(g, ClientRectangle, state, stateColor, tag);
+            if (state.Length == 0) return;
+            if (!StateFirst)
+            {
+                Theme.DrawTag(g, ClientRectangle, state, stateColor, tag);
+                return;
+            }
+            var labelSize = TextRenderer.MeasureText(g, state, label, Size.Empty, TextFormatFlags.NoPadding);
+            Write(g, state, label, new Rectangle(0, baseline - (int)Ascent(g, label), left - (int)(8 * Theme.Scale), labelSize.Height), stateColor,
+                flags | TextFormatFlags.EndEllipsis);
         }
     }
 
@@ -853,15 +908,15 @@ namespace MidnightManager
     {
         readonly Font name = Theme.Bold(9.5f), detail = Theme.Regular(8.75f);
         string title = "", time = "", description = "";
-        Color dot = Theme.Muted;
+        Color color = Theme.Muted;
         bool current;
 
-        public void Display(string title, string time, string description, Color dot, bool current)
+        public void Display(string title, string time, string description, Color color, bool current)
         {
             this.title = title;
             this.time = time;
             this.description = description;
-            this.dot = dot;
+            this.color = color;
             this.current = current;
             Invalidate();
         }
@@ -869,23 +924,18 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            if (current)
-            {
-                using (var fill = new SolidBrush(Theme.Field))
-                    g.FillRectangle(fill, ClientRectangle);
-                using (var bar = new SolidBrush(dot))
-                    g.FillRectangle(bar, 0, 0, (int)(3 * Theme.Scale), Height);
-            }
+            int edge = current ? Math.Max(2, (int)(2 * Theme.Scale)) : 0;
+            using (var white = new SolidBrush(Color.White))
+                g.FillRectangle(white, ClientRectangle);
+            using (var fill = new SolidBrush(color))
+                g.FillRectangle(fill, Rectangle.Inflate(ClientRectangle, -edge, -edge));
 
-            int d = (int)(Height * 0.22f), pad = (int)(Height * 0.25f);
-            using (var brush = new SolidBrush(dot))
-                g.FillRectangle(brush, pad, (int)(Height * 0.3f) - d / 2, d, d);
-
-            int textX = pad * 2 + d, half = Height / 2;
+            Color ink = Theme.Background;
+            int textX = (int)(Height * 0.3f), half = Height / 2;
             var nameSize = TextRenderer.MeasureText(g, title, name, Size.Empty, TextFormatFlags.NoPadding);
-            Write(g, title, name, new Rectangle(textX, 0, nameSize.Width + 2, half + 2), Theme.Text, TextFormatFlags.Left | TextFormatFlags.Bottom);
-            Write(g, time, detail, new Rectangle(textX + nameSize.Width + (int)(8 * Theme.Scale), 0, Width, half + 1), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.Bottom);
-            Write(g, description, detail, new Rectangle(textX, half + 2, Width - textX, half - 2), Theme.Dim, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
+            Write(g, title, name, new Rectangle(textX, 0, nameSize.Width + 2, half + 2), ink, TextFormatFlags.Left | TextFormatFlags.Bottom);
+            Write(g, time, detail, new Rectangle(textX + nameSize.Width + (int)(8 * Theme.Scale), 0, Width, half + 1), ink, TextFormatFlags.Left | TextFormatFlags.Bottom);
+            Write(g, description, detail, new Rectangle(textX, half + 2, Width - 2 * textX, half - 2), ink, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
         }
     }
 }
