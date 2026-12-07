@@ -24,7 +24,7 @@ The look follows CPU-Z: flat, square, and solid, on a dark palette. Every contro
 - **Accent bar.** One solid blue bar (`Theme.Accent`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it.
 - **Cards.** Each group of controls is a `Card`: a square frame with its caption in the top edge, like a group box.
 - **Status bar.** The bar at the bottom shows the version, the status text with a square colour marker, the test button of the open tab ("Test alert" or "Test nag"), and the pause button.
-- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text to the left of the level, in a column of fixed width, so that the level does not move when the state changes.
+- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text of the same size as the level, to the left of it. The level sits at the right end of the line, so the state has the rest of the line. A state too long for that room, such as "No microphone", is drawn smaller.
 
 All edges are 1 px and filled, not stroked (`Theme.Box`), so they stay sharp under anti-aliasing.
 
@@ -104,7 +104,7 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
-The Ladder card has one box for each tier, filled with the colour of that tier. While nags run, the boxes of the other three tiers are dimmed, so the tier that nags now stands out. A click on a box opens the settings of that tier, and the play button next to it shows that tier's nag.
+The Ladder card has one box for each tier, filled with the colour of that tier. The box of the selected tier stays bright, and the boxes of the other three tiers are dimmed. A click on a box, or on a tier tab in the Tiers card, selects that tier and shows its settings. The play button next to a box shows that tier's nag.
 
 The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
 

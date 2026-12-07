@@ -319,7 +319,11 @@ namespace MidnightManager
             var tiers = new Card { Text = "Tiers", Bounds = new Rectangle(m, TonightHeight + gap, col, pageHeight - TonightHeight - gap) };
             page.Controls.Add(tiers);
             tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless") { Bounds = new Rectangle(16, 30, inner, 30), Font = Theme.Bold(9f) };
-            tierTabs.Changed += (s, e) => ShowTierSettings();
+            tierTabs.Changed += (s, e) =>
+            {
+                ShowTierSettings();
+                ShowTonight(DateTime.Now);
+            };
             tiers.Controls.Add(tierTabs);
 
             Note(tiers, "Every", 16, 82);
@@ -1246,7 +1250,7 @@ namespace MidnightManager
                 var tier = (NagTier)i;
                 var offset = nagger.TierOffset(tier);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), active && tier != currentTier);
+                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), i != tierTabs.Selected);
             }
         }
 

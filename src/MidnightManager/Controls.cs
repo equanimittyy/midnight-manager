@@ -748,13 +748,13 @@ namespace MidnightManager
 
     sealed class Readout : SkinnedControl
     {
-        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), tag = Theme.Bold(9f), label = Theme.Bold(12f);
+        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), tag = Theme.Bold(9f);
         string headline = "–", suffix = "", state = "";
         Color stateColor = Theme.Muted;
 
         /// <summary>
-        /// When set, the state is coloured text in a fixed column left of the headline, instead of a tag at the right. The
-        /// column has a fixed width, so the headline does not jump sideways when the state text changes.
+        /// When set, the headline sits at the right end, and the state is coloured text of the same size in the rest of the
+        /// line, instead of a tag. A state too long for that room is drawn smaller rather than cut off.
         /// </summary>
         public bool StateFirst;
 
@@ -778,15 +778,12 @@ namespace MidnightManager
             var g = Begin(e);
             const TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.Top;
             var size = TextRenderer.MeasureText(g, headline, big, Size.Empty, TextFormatFlags.NoPadding);
-            int top = (Height - size.Height) / 2, baseline = (int)(top + Ascent(g, big)), left = StateFirst ? (int)(Width * 0.45f) : 0;
+            var suffixSize = suffix.Length > 0 ? TextRenderer.MeasureText(g, suffix, small, Size.Empty, TextFormatFlags.NoPadding) : Size.Empty;
+            int gap = (int)(6 * Theme.Scale), top = (Height - size.Height) / 2, baseline = (int)(top + Ascent(g, big));
+            int left = StateFirst ? Width - size.Width - (suffix.Length > 0 ? gap + suffixSize.Width : 0) - 4 : 0;
             Write(g, headline, big, new Rectangle(left, top, size.Width + 4, size.Height), Theme.Text, flags);
-
             if (suffix.Length > 0)
-            {
-                var suffixSize = TextRenderer.MeasureText(g, suffix, small, Size.Empty, TextFormatFlags.NoPadding);
-                var at = new Rectangle(left + size.Width + (int)(6 * Theme.Scale), baseline - (int)Ascent(g, small), suffixSize.Width + 4, suffixSize.Height);
-                Write(g, suffix, small, at, Theme.Dim, flags);
-            }
+                Write(g, suffix, small, new Rectangle(left + size.Width + gap, baseline - (int)Ascent(g, small), suffixSize.Width + 4, suffixSize.Height), Theme.Dim, flags);
 
             if (state.Length == 0) return;
             if (!StateFirst)
@@ -794,9 +791,13 @@ namespace MidnightManager
                 Theme.DrawTag(g, ClientRectangle, state, stateColor, tag);
                 return;
             }
-            var labelSize = TextRenderer.MeasureText(g, state, label, Size.Empty, TextFormatFlags.NoPadding);
-            Write(g, state, label, new Rectangle(0, baseline - (int)Ascent(g, label), left - (int)(8 * Theme.Scale), labelSize.Height), stateColor,
-                flags | TextFormatFlags.EndEllipsis);
+            int room = left - 3 * gap, wide = TextRenderer.MeasureText(g, state, big, Size.Empty, TextFormatFlags.NoPadding).Width;
+            using (var shrunk = wide <= room ? null : new Font(big.FontFamily, big.SizeInPoints * room / wide, big.Style))
+            {
+                var font = shrunk ?? big;
+                int y = baseline - (int)Ascent(g, font);
+                Write(g, state, font, new Rectangle(0, y, room + 4, Height - y), stateColor, flags);
+            }
         }
     }
 
