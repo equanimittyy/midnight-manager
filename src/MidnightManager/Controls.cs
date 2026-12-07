@@ -459,7 +459,7 @@ namespace MidnightManager
                     Enabled && Hot ? Theme.Dim : Theme.Line);
             }
 
-            Color ink = !Enabled ? Theme.Dim : Primary ? Color.White : Theme.Text;
+            Color ink = !Enabled ? Theme.Dim : Primary ? Theme.Background : Theme.Text;
             if (PlayGlyph)
             {
                 float s = Height * 0.2f, cx = Width / 2f + s * 0.15f, cy = Height / 2f;
@@ -894,12 +894,12 @@ namespace MidnightManager
                 bool hot = Hot && area.Contains(Pointer);
                 if (i == selected || hot)
                 {
-                    Color fill = OnBar ? (i == selected ? Theme.Background : Theme.Blend(Theme.Bar, Color.White, 0.35f))
+                    Color fill = OnBar ? (i == selected ? Theme.Background : Theme.Blend(Theme.Accent, Color.White, 0.35f))
                         : i == selected ? Theme.Accent : Theme.FieldHover;
                     using (var brush = new SolidBrush(fill))
                         g.FillRectangle(brush, OnBar ? area : Rectangle.Intersect(area, Rectangle.Inflate(ClientRectangle, -1, -1)));
                 }
-                Color ink = OnBar ? (i == selected ? Theme.Text : Theme.Background) : i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
+                Color ink = OnBar ? (i == selected ? Theme.Text : Theme.Background) : i == selected ? Theme.Background : hot ? Theme.Text : Theme.Muted;
                 Write(g, tabs[i], Font, area, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }

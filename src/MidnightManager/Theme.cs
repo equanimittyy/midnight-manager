@@ -17,8 +17,7 @@ namespace MidnightManager
         public static readonly Color Text = Color.FromArgb(232, 237, 243);
         public static readonly Color Muted = Color.FromArgb(138, 150, 167);
         public static readonly Color Dim = Color.FromArgb(86, 98, 115);
-        public static readonly Color Accent = Color.FromArgb(37, 99, 235);
-        public static readonly Color Bar = Color.FromArgb(176, 188, 206);
+        public static readonly Color Accent = Color.FromArgb(168, 184, 216);
         public static readonly Color Violet = Color.FromArgb(168, 85, 247);
         public static readonly Color Sky = Color.FromArgb(56, 189, 248);
         public static readonly Color Green = Color.FromArgb(52, 211, 153);
@@ -98,7 +97,7 @@ namespace MidnightManager
             if (!on) return;
             var smoothing = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var pen = new Pen(enabled ? Color.White : Dim, Math.Max(1.5f, area.Height * 0.14f)))
+            using (var pen = new Pen(enabled ? Background : Dim, Math.Max(1.5f, area.Height * 0.14f)))
                 g.DrawLines(pen, new[]
                 {
                     new PointF(area.X + area.Width * 0.24f, area.Y + area.Height * 0.52f),

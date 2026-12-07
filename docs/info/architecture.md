@@ -19,12 +19,12 @@ The design reference for the quiet-hours behavior is [QuietGuard](https://github
 
 ## Window
 
-The look follows CPU-Z: flat, square, and solid, on a dark palette. Every control has square corners, and the windows have square corners on Windows 11 (`Theme.StyleWindow`).
+The look follows CPU-Z: flat, square, and solid. The palette is a moonlit night: a dark navy window, and one pale moonlight-blue accent (`Theme.Accent`) with dark text on it. Every control has square corners, and the windows have square corners on Windows 11 (`Theme.StyleWindow`).
 
-- **Accent bar.** One solid moonlight-grey bar (`Theme.Bar`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it. The other tabs have dark text on the grey.
+- **Accent bar.** One solid bar in the accent colour (`Theme.Accent`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it. The other tabs have dark text.
 - **Cards.** Each group of controls is a `Card`: a square frame with its caption in the top edge, like a group box.
 - **Status bar.** The bar at the bottom shows the version, the status text with a square colour marker, the test button of the open tab ("Test alert" or "Test nag"), and the pause button.
-- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text of the same size as the level, to the left of it. The level sits at the right end of the line, so the state has the rest of the line. A state too long for that room, such as "No microphone", is drawn smaller.
+- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, a checked box, and the filled part of a slider have a solid accent fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text of the same size as the level, to the left of it. The level sits at the right end of the line, so the state has the rest of the line. A state too long for that room, such as "No microphone", is drawn smaller.
 
 All edges are 1 px and filled, not stroked (`Theme.Box`), so they stay sharp under anti-aliasing.
 
