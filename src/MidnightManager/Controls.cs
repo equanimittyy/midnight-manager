@@ -47,13 +47,16 @@ namespace MidnightManager
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
     }
 
+    /// <summary>A square frame with its caption (the Text) in the top edge, like a group box.</summary>
     sealed class Card : Panel
     {
+        readonly Font caption = Theme.Bold(9f);
+
         public Card()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Theme.Card;
+            BackColor = Theme.Background;
         }
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
@@ -61,26 +64,20 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent?.BackColor ?? Theme.Background);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 14 * Theme.Scale))
-            using (var fill = new SolidBrush(BackColor))
-            using (var edge = new Pen(Theme.Line))
-            {
-                g.FillPath(fill, shape);
-                g.DrawPath(edge, shape);
-            }
+            g.Clear(BackColor);
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            var size = TextRenderer.MeasureText(g, Text, caption, Size.Empty, flags);
+            int top = size.Height / 2, x = (int)(10 * Theme.Scale), pad = (int)(5 * Theme.Scale);
+            Theme.Box(g, new Rectangle(0, top, Width, Height - top), BackColor, Theme.Line);
+            using (var gap = new SolidBrush(BackColor))
+                g.FillRectangle(gap, x, 0, size.Width + 2 * pad, size.Height);
+            TextRenderer.DrawText(g, Text, caption, new Rectangle(x + pad, 0, size.Width + 2, size.Height), Theme.Muted, flags);
         }
-    }
 
-    sealed class MoonTile : SkinnedControl
-    {
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Dispose(bool disposing)
         {
-            var g = Begin(e);
-            var area = new RectangleF(0, 0, Width - 1, Height - 1);
-            using (var tile = new SolidBrush(MoonGlyph.Tile))
-                MoonGlyph.Paint(g, area, tile, MoonGlyph.Gold);
+            if (disposing) caption.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -165,7 +162,7 @@ namespace MidnightManager
         }
     }
 
-    sealed class Pill : SkinnedControl
+    sealed class StatusText : SkinnedControl
     {
         Color tint = Theme.Muted;
 
@@ -178,33 +175,21 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            if (Text.Length > 0) Theme.DrawPill(g, ClientRectangle, Text, tint, Font);
+            int size = (int)(10 * Theme.Scale), x = size + (int)(8 * Theme.Scale);
+            using (var brush = new SolidBrush(tint))
+                g.FillRectangle(brush, 0, (Height - size) / 2, size, size);
+            Write(g, Text, Font, new Rectangle(x, 0, Width - x, Height), Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
     }
 
     sealed class Toggle : SkinnedControl
     {
-        readonly Timer slide = new Timer { Interval = 15 };
         bool on;
-        float knob;
 
         public event EventHandler Changed;
 
-        public Toggle()
-        {
-            Cursor = Cursors.Hand;
-            slide.Tick += (s, e) =>
-            {
-                float target = on ? 1 : 0;
-                knob += (target - knob) * 0.35f;
-                if (Math.Abs(target - knob) < 0.02f)
-                {
-                    knob = target;
-                    slide.Stop();
-                }
-                Invalidate();
-            };
-        }
+        public Toggle() { Cursor = Cursors.Hand; }
 
         public bool Checked
         {
@@ -213,8 +198,6 @@ namespace MidnightManager
             {
                 if (on == value) return;
                 on = value;
-                if (IsHandleCreated && Visible) slide.Start();
-                else knob = on ? 1 : 0;
                 Invalidate();
                 Changed?.Invoke(this, EventArgs.Empty);
             }
@@ -229,25 +212,9 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            float h = Height * 0.8f, w = h * 1.75f;
-            var track = new RectangleF(Width - w - 1, (Height - h) / 2, w, h);
-            using (var shape = Theme.Rounded(track, h / 2))
-            {
-                using (var off = new SolidBrush(Hot ? Theme.FieldHover : Theme.Field))
-                    g.FillPath(off, shape);
-                if (knob > 0)
-                    using (var lit = new SolidBrush(Theme.WithAlpha(Theme.Accent, (int)(255 * knob))))
-                        g.FillPath(lit, shape);
-                using (var edge = new Pen(Theme.Line))
-                    g.DrawPath(edge, shape);
-            }
-
-            float inset = h * 0.16f, d = h - 2 * inset;
-            float x = track.X + inset + knob * (w - 2 * inset - d);
-            using (var dot = new SolidBrush(Theme.Blend(Theme.Muted, Theme.Background, knob)))
-                g.FillEllipse(dot, x, track.Y + inset, d, d);
-
-            Write(g, Text, Font, new Rectangle(0, 0, (int)track.X - 8, Height), Enabled ? Theme.Text : Theme.Dim,
+            int size = (int)(16 * Theme.Scale), x = size + (int)(8 * Theme.Scale);
+            Theme.CheckBox(g, new Rectangle(0, (Height - size) / 2, size, size), on, Enabled, Hot);
+            Write(g, Text, Font, new Rectangle(x, 0, Width - x, Height), Enabled ? Theme.Text : Theme.Dim,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
     }
@@ -276,23 +243,22 @@ namespace MidnightManager
             }
         }
 
-        float Knob => Height * 0.6f;
-        float Halo => Knob * 0.8f;
+        int Thumb => (int)(10 * Theme.Scale);
 
-        RectangleF Track
+        /// <summary>Inset by half the thumb, so the thumb stays inside the control at both ends.</summary>
+        Rectangle Track
         {
             get
             {
-                // The halo is the widest part, and 1 px more keeps its anti-aliased edge, so neither end clips.
-                float thickness = Math.Max(4, Height * 0.18f), inset = Halo + 1;
-                return new RectangleF(inset, (Height - thickness) / 2, Width - 2 * inset, thickness);
+                int thickness = Math.Max(4, (int)(4 * Theme.Scale));
+                return new Rectangle(Thumb / 2, (Height - thickness) / 2, Width - Thumb, thickness);
             }
         }
 
         void Seek(int x)
         {
             var track = Track;
-            float fraction = Math.Max(0, Math.Min(1, (x - track.X) / track.Width));
+            float fraction = Math.Max(0, Math.Min(1, (x - track.X) / (float)track.Width));
             Value = Minimum + (int)Math.Round(fraction * (Maximum - Minimum));
         }
 
@@ -328,23 +294,14 @@ namespace MidnightManager
         {
             var g = Begin(e);
             var track = Track;
-            float d = Knob, cy = Height / 2f;
-            float cx = track.X + track.Width * (current - Minimum) / Math.Max(1, Maximum - Minimum);
-
-            using (var shape = Theme.Rounded(track, track.Height / 2))
-            using (var empty = new SolidBrush(Theme.Field))
-                g.FillPath(empty, shape);
-
-            var filled = new RectangleF(track.X, track.Y, Math.Max(track.Height, cx - track.X), track.Height);
-            using (var shape = Theme.Rounded(filled, track.Height / 2))
+            int cx = track.X + track.Width * (current - Minimum) / Math.Max(1, Maximum - Minimum);
+            Theme.Box(g, track, Theme.Field, Theme.Line);
             using (var fill = new SolidBrush(Enabled ? Theme.Accent : Theme.Dim))
-                g.FillPath(fill, shape);
+                g.FillRectangle(fill, track.X, track.Y, cx - track.X, track.Height);
 
-            if (Enabled && (Hot || dragging))
-                using (var halo = new SolidBrush(Theme.WithAlpha(Theme.Accent, 50)))
-                    g.FillEllipse(halo, cx - Halo, cy - Halo, Halo * 2, Halo * 2);
-            using (var knob = new SolidBrush(Enabled ? Color.White : Theme.Muted))
-                g.FillEllipse(knob, cx - d / 2, cy - d / 2, d, d);
+            int height = (int)(Height * 0.7f);
+            Color thumb = !Enabled ? Theme.Muted : Hot || dragging ? Color.White : Theme.Text;
+            Theme.Box(g, new Rectangle(cx - Thumb / 2, (Height - height) / 2, Thumb, height), thumb, Theme.Background);
         }
     }
 
@@ -453,13 +410,7 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), (Height - 1.5f) / 2))
-            using (var fill = new SolidBrush(Theme.Field))
-            using (var edge = new Pen(Theme.Line))
-            {
-                g.FillPath(fill, shape);
-                g.DrawPath(edge, shape);
-            }
+            Theme.Box(g, ClientRectangle, Theme.Field, Theme.Line);
             DrawButton(g, Minus, false);
             DrawButton(g, Plus, true);
             Write(g, Format(current), Font, new Rectangle(Height, 0, Width - 2 * Height, Height), Enabled ? Theme.Text : Theme.Dim,
@@ -469,17 +420,19 @@ namespace MidnightManager
         void DrawButton(Graphics g, RectangleF area, bool plus)
         {
             bool hot = Enabled && Hot && area.Contains(Pointer);
-            var circle = RectangleF.Inflate(area, -area.Height * 0.16f, -area.Height * 0.16f);
+            var cell = Rectangle.Round(area);
+            using (var edge = new SolidBrush(Theme.Line))
+                g.FillRectangle(edge, plus ? cell.X : cell.Right - 1, 0, 1, Height);
             if (hot)
                 using (var fill = new SolidBrush(Down ? Theme.Line : Theme.FieldHover))
-                    g.FillEllipse(fill, circle);
+                    g.FillRectangle(fill, cell.X + 1, 1, cell.Width - 2, Height - 2);
 
-            float arm = area.Height * 0.15f, cx = area.X + area.Width / 2, cy = area.Y + area.Height / 2;
-            using (var pen = new Pen(!Enabled ? Theme.Dim : hot ? Theme.Text : Theme.Muted, Math.Max(1.5f, area.Height * 0.055f)))
+            int arm = (int)(area.Height * 0.15f), thickness = Math.Max(2, (int)(2 * Theme.Scale));
+            int cx = cell.X + cell.Width / 2, cy = Height / 2;
+            using (var ink = new SolidBrush(!Enabled ? Theme.Dim : hot ? Theme.Text : Theme.Muted))
             {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, cx - arm, cy, cx + arm, cy);
-                if (plus) g.DrawLine(pen, cx, cy - arm, cx, cy + arm);
+                g.FillRectangle(ink, cx - arm, cy - thickness / 2, 2 * arm, thickness);
+                if (plus) g.FillRectangle(ink, cx - thickness / 2, cy - arm, thickness, 2 * arm);
             }
         }
     }
@@ -494,25 +447,18 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            var area = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (var shape = Theme.Rounded(area, Height * 0.28f))
+            if (Primary && Enabled)
             {
-                if (Primary && Enabled)
-                {
-                    Color fill = !Hot ? Theme.Accent : Down ? Theme.Blend(Theme.Accent, Color.Black, 0.15f) : Theme.Blend(Theme.Accent, Color.White, 0.2f);
-                    using (var brush = new SolidBrush(fill))
-                        g.FillPath(brush, shape);
-                }
-                else
-                {
-                    using (var fill = new SolidBrush(!Enabled ? Theme.Field : Down ? Theme.Line : Hot ? Theme.FieldHover : Theme.Field))
-                        g.FillPath(fill, shape);
-                    using (var edge = new Pen(Theme.Line))
-                        g.DrawPath(edge, shape);
-                }
+                Color fill = !Hot ? Theme.Accent : Down ? Theme.Blend(Theme.Accent, Color.Black, 0.15f) : Theme.Blend(Theme.Accent, Color.White, 0.15f);
+                Theme.Box(g, ClientRectangle, fill, fill);
+            }
+            else
+            {
+                Theme.Box(g, ClientRectangle, !Enabled ? Theme.Field : Down ? Theme.Line : Hot ? Theme.FieldHover : Theme.Field,
+                    Enabled && Hot ? Theme.Dim : Theme.Line);
             }
 
-            Color ink = !Enabled ? Theme.Dim : Primary ? Theme.Background : Theme.Text;
+            Color ink = !Enabled ? Theme.Dim : Primary ? Color.White : Theme.Text;
             if (PlayGlyph)
             {
                 float s = Height * 0.2f, cx = Width / 2f + s * 0.15f, cy = Height / 2f;
@@ -603,13 +549,7 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height * 0.28f))
-            using (var fill = new SolidBrush(Enabled && Hot ? Theme.FieldHover : Theme.Field))
-            using (var edge = new Pen(Theme.Line))
-            {
-                g.FillPath(fill, shape);
-                g.DrawPath(edge, shape);
-            }
+            Theme.Box(g, ClientRectangle, Enabled && Hot ? Theme.FieldHover : Theme.Field, Enabled && Hot ? Theme.Dim : Theme.Line);
 
             int left = (int)(Height * 0.4f);
             Write(g, FaceText(), Font, new Rectangle(left, 0, Width - left - Height, Height), Enabled ? Theme.Text : Theme.Dim,
@@ -617,11 +557,7 @@ namespace MidnightManager
 
             float s = Height * 0.11f, cx = Width - Height * 0.5f, cy = Height / 2f;
             using (var pen = new Pen(Enabled ? Theme.Muted : Theme.Dim, Math.Max(1.5f, Height * 0.05f)))
-            {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
                 g.DrawLines(pen, new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) });
-            }
         }
 
         string FaceText()
@@ -672,9 +608,14 @@ namespace MidnightManager
             if (checks != null)
             {
                 int box = (int)(14 * Theme.Scale), indent = box + pad * 3 / 4;
-                DrawCheckBox(e.Graphics, new Rectangle(text.X, text.Y + (text.Height - box) / 2, box, box), current);
+                Theme.CheckBox(e.Graphics, new Rectangle(text.X, text.Y + (text.Height - box) / 2, box, box), current, true, e.Index == hot);
                 text.X += indent;
                 text.Width -= indent;
+            }
+            else if (current)
+            {
+                using (var bar = new SolidBrush(Theme.Accent))
+                    e.Graphics.FillRectangle(bar, e.Bounds.X, e.Bounds.Y, (int)(3 * Theme.Scale), e.Bounds.Height);
             }
             if (Removable(e.Index))
             {
@@ -682,35 +623,8 @@ namespace MidnightManager
                 text.Width = remove.X - text.X;
                 DrawCross(e.Graphics, remove, e.Index == hot ? Theme.Text : Theme.Muted);
             }
-            TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], current ? bold : Font, text, current ? Theme.Accent : Theme.Text,
+            TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], current ? bold : Font, text, Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
-        }
-
-        static void DrawCheckBox(Graphics g, Rectangle area, bool on)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var shape = Theme.Rounded(area, area.Height * 0.25f))
-            {
-                if (!on)
-                {
-                    using (var edge = new Pen(Theme.Dim))
-                        g.DrawPath(edge, shape);
-                    return;
-                }
-                using (var fill = new SolidBrush(Theme.Accent))
-                    g.FillPath(fill, shape);
-            }
-            using (var pen = new Pen(Theme.Background, Math.Max(1.5f, area.Height * 0.14f)))
-            {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
-                g.DrawLines(pen, new[]
-                {
-                    new PointF(area.X + area.Width * 0.26f, area.Y + area.Height * 0.52f),
-                    new PointF(area.X + area.Width * 0.44f, area.Y + area.Height * 0.70f),
-                    new PointF(area.X + area.Width * 0.75f, area.Y + area.Height * 0.32f),
-                });
-            }
         }
 
         static void DrawCross(Graphics g, Rectangle area, Color color)
@@ -792,7 +706,7 @@ namespace MidnightManager
 
     sealed class Readout : SkinnedControl
     {
-        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), pill = Theme.Bold(9f);
+        readonly Font big = Theme.Bold(28f), small = Theme.Regular(9.5f), tag = Theme.Bold(9f);
         string headline = "–", suffix = "", state = "";
         Color stateColor = Theme.Muted;
 
@@ -827,7 +741,7 @@ namespace MidnightManager
                 Write(g, suffix, small, at, Theme.Dim, flags);
             }
 
-            if (state.Length > 0) Theme.DrawPill(g, ClientRectangle, state, stateColor, pill);
+            if (state.Length > 0) Theme.DrawTag(g, ClientRectangle, state, stateColor, tag);
         }
     }
 
@@ -863,10 +777,8 @@ namespace MidnightManager
             {
                 double center = (i + 0.5) * 100 / Segments;
                 Color color = ColorAt(center);
-                var segment = new RectangleF(i * (width + gap), top, width, height);
-                using (var shape = Theme.Rounded(segment, Math.Min(width, height) * 0.3f))
-                using (var fill = new SolidBrush(level >= center ? color : Theme.Blend(Theme.Card, color, 0.14f)))
-                    g.FillPath(fill, shape);
+                using (var fill = new SolidBrush(level >= center ? color : Theme.Blend(Theme.Background, color, 0.14f)))
+                    g.FillRectangle(fill, i * (width + gap), top, width, height);
             }
 
             if (marker < 0) return;
@@ -883,6 +795,8 @@ namespace MidnightManager
         readonly string[] tabs;
         int selected;
 
+        /// <summary>When set, the strip sits on the accent bar, and the selected tab takes the window colour so that it joins the page below.</summary>
+        public bool OnBar;
         public event EventHandler Changed;
 
         public TabStrip(params string[] tabs)
@@ -903,11 +817,7 @@ namespace MidnightManager
             }
         }
 
-        RectangleF TabArea(int index)
-        {
-            float width = (Width - 1f) / tabs.Length;
-            return new RectangleF(index * width, 0, width, Height - 1);
-        }
+        Rectangle TabArea(int index) => new Rectangle(index * Width / tabs.Length, 0, (index + 1) * Width / tabs.Length - index * Width / tabs.Length, Height);
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -921,27 +831,20 @@ namespace MidnightManager
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
-            using (var fill = new SolidBrush(Theme.Card))
-            using (var edge = new Pen(Theme.Line))
-            {
-                g.FillPath(fill, shape);
-                g.DrawPath(edge, shape);
-            }
-
+            if (!OnBar) Theme.Box(g, ClientRectangle, Theme.Card, Theme.Line);
             for (int i = 0; i < tabs.Length; i++)
             {
                 var area = TabArea(i);
-                if (i == selected)
-                {
-                    var inner = RectangleF.Inflate(area, -3, -3);
-                    using (var shape = Theme.Rounded(inner, inner.Height / 2))
-                    using (var fill = new SolidBrush(Theme.Accent))
-                        g.FillPath(fill, shape);
-                }
                 bool hot = Hot && area.Contains(Pointer);
-                Color ink = i == selected ? Theme.Background : hot ? Theme.Text : Theme.Muted;
-                Write(g, tabs[i], Font, Rectangle.Round(area), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                if (i == selected || hot)
+                {
+                    Color fill = OnBar ? (i == selected ? Theme.Background : Theme.Blend(Theme.Accent, Color.White, 0.15f))
+                        : i == selected ? Theme.Accent : Theme.FieldHover;
+                    using (var brush = new SolidBrush(fill))
+                        g.FillRectangle(brush, OnBar ? area : Rectangle.Intersect(area, Rectangle.Inflate(ClientRectangle, -1, -1)));
+                }
+                Color ink = OnBar ? (i == selected ? Theme.Text : Color.White) : i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
+                Write(g, tabs[i], Font, area, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
     }
@@ -967,15 +870,18 @@ namespace MidnightManager
         {
             var g = Begin(e);
             if (current)
-                using (var shape = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height * 0.25f))
+            {
                 using (var fill = new SolidBrush(Theme.Field))
-                    g.FillPath(fill, shape);
+                    g.FillRectangle(fill, ClientRectangle);
+                using (var bar = new SolidBrush(dot))
+                    g.FillRectangle(bar, 0, 0, (int)(3 * Theme.Scale), Height);
+            }
 
-            float d = Height * 0.22f, pad = Height * 0.25f;
+            int d = (int)(Height * 0.22f), pad = (int)(Height * 0.25f);
             using (var brush = new SolidBrush(dot))
-                g.FillEllipse(brush, pad, Height * 0.3f - d / 2, d, d);
+                g.FillRectangle(brush, pad, (int)(Height * 0.3f) - d / 2, d, d);
 
-            int textX = (int)(pad * 2 + d), half = Height / 2;
+            int textX = pad * 2 + d, half = Height / 2;
             var nameSize = TextRenderer.MeasureText(g, title, name, Size.Empty, TextFormatFlags.NoPadding);
             Write(g, title, name, new Rectangle(textX, 0, nameSize.Width + 2, half + 2), Theme.Text, TextFormatFlags.Left | TextFormatFlags.Bottom);
             Write(g, time, detail, new Rectangle(textX + nameSize.Width + (int)(8 * Theme.Scale), 0, Width, half + 1), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.Bottom);

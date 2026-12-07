@@ -15,7 +15,18 @@ All code is in `src/`.
 | `src/build.ps1` | The Windows build: it runs the tests, compiles the Release app, and builds the installer. |
 | `src/tools/make_icon.py` | Writes `src/MidnightManager/app.ico`. |
 
-The design reference for the window and the quiet-hours behavior is [QuietGuard](https://github.com/Lennyyydev/QuietGuard). That project has no license, so Midnight Manager reuses its ideas only, never its code or assets.
+The design reference for the quiet-hours behavior is [QuietGuard](https://github.com/Lennyyydev/QuietGuard). That project has no license, so Midnight Manager reuses its ideas only, never its code or assets.
+
+## Window
+
+The look follows CPU-Z: flat, square, and solid, on a dark palette. Every control has square corners, and the windows have square corners on Windows 11 (`Theme.StyleWindow`).
+
+- **Accent bar.** One solid blue bar (`Theme.Accent`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it.
+- **Cards.** Each group of controls is a `Card`: a square frame with its caption in the top edge, like a group box.
+- **Status bar.** The bar at the bottom shows the version, the status text with a square colour marker, the test button of the open tab ("Test alert" or "Test nag"), and the pause button.
+- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, and the filled part of a slider have a solid blue fill. A state, such as "Quiet" or "Paused", is a square tag with a solid fill (`Theme.DrawTag`).
+
+All edges are 1 px and filled, not stroked (`Theme.Box`), so they stay sharp under anti-aliasing.
 
 ## Quiet hours
 
@@ -28,13 +39,15 @@ The microphone path has four steps:
 The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the cover closes and the pause has passed.
 4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default). In the [alert editor](#alert-editor), the user can set a title, a message, and a position for each alert, a text colour and a text opacity for the banner and each cover, and the opacity of each cover. Custom text replaces that alert's built-in text (`LoudDefaults` in `MainForm`).
 
+The "Warn me when I'm loud" switch, at the top of the Rules card, turns quiet hours on and off. It is on by default.
+
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
 When Windows privacy settings block desktop apps from the microphone, capture still opens but every sample is zero. After 3 seconds of such flat buffers, the live level shows "No signal" and a hint that names the mute switch and the privacy setting. This is only a hint, not a failure: a virtual microphone with a noise gate can also send flat buffers in a quiet room, so capture continues.
 
 ## Bedtime nagging
 
-Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab.
+Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab. The user can turn it off only while nags are paused (see [Pause and nag lock](#pause-and-nag-lock)).
 
 `NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime tab: "Start nagging" (8:00 PM by default), "Ideal bedtime" (9:00 PM), and "Stop nagging at" (5:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
 
@@ -67,7 +80,7 @@ These rules protect the user and the people near them:
 
 ### Overtime counter
 
-The "Overtime counter" switch, under the "Nag me to go to bed" switch in the Schedule card, shows a small counter (`OvertimeCounter`) on the screen, in the top-right corner by default. The switch is on by default. The counter shows only while nags are active: nagging is on, the app is not paused, and the time is inside the nag window.
+The "Overtime counter" switch, under the "Nag me to go to bed" switch in the Schedule card, shows a small counter (`OvertimeCounter`) on the screen, in the top-right corner by default. The switch is on by default. The counter shows only while nags are active: nagging is on, nags are not paused, and the time is inside the nag window.
 
 - Before the ideal bedtime, the counter shows the time that is left, for example "Bedtime in 42 min", in white. It rounds up, so it never shows 0 minutes while the ideal bedtime is still ahead.
 - From the ideal bedtime, it shows the time past the ideal bedtime, for example "1 h 12 min past bedtime", in bright red (`#FF3B30`).
@@ -81,7 +94,7 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 
 `NightLog` (`src/MidnightManager.Core/NightLog.cs`) keeps one observed bedtime for each night, together with the start time, ideal bedtime, and stop time in effect that night. `MainForm.UpdateHabit` sets the scheduler's ramp from it.
 
-- **Observed bedtime** is the time of the last keyboard or mouse input of the night. The app observes while the time is inside the nag window and nagging is on, also during a pause, because the history records what the user does, not what the app shows. The input time can be earlier than the start time.
+- **Observed bedtime** is the time of the last keyboard or mouse input of the night. The app observes while the time is inside the nag window and nagging is on, also while nags are paused, because the history records what the user does, not what the app shows. The input time can be earlier than the start time.
 - **Sleep gap.** After an idle gap of 3 hours or more that starts at or after the start time, the night is closed, and later input does not change it. So a user who goes to bed at 1:00 AM and uses the PC at 5:00 AM gets 1:00 AM. A gap that starts before the start time is a break in the evening, not sleep. The stored bedtime is always the latest input, so a new input 3 hours or more after it proves the gap, even after a restart or while the PC sleeps.
 - **Lateness** of a night is the observed bedtime minus that night's ideal bedtime, in minutes, limited to that night's window. An idle evening counts as in bed at the start time. Because each night keeps its own schedule, a later change to the schedule does not change how late past nights were.
 - **Cost** of a late night is its lateness multiplied by 2 × the "Harshness" slider (0 % to 100 %, 50 % by default). An early night always gives back 1 minute for each early minute. The cost is applied to each night before the mean, so at a high harshness a late night outweighs an early night of the same size.
@@ -91,9 +104,31 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
-The title row of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
+The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
 
 Clicking it opens the history window (`HistoryDialog`). The window has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". Nights older than the 14 that set the ramp are dimmed. The window also has a "Clear history" button.
+
+### Pause and nag lock
+
+The pause button in the status bar, and the pause item in the tray menu, pause nags only. Quiet hours have their own switch. While nags are paused, no nag shows and no nag sound plays. The app still observes the night for the [habit](#habit).
+
+To pause, the user must retype the nag lock text in `PauseLockDialog`. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
+
+The Nag lock card on the Settings tab turns the lock on and off (on by default) and holds the text. Empty text means the built-in text, which has about 100 words. The text keeps no line breaks, because the settings file has one line for each value.
+
+**Locked state.** Nags are locked while nagging is on and nags are not paused (`MainForm.NagsLocked`). Each way to stop the nags then waits for a pause, so it costs the lock text. While nags are locked, these controls are disabled, and an amber hint tells the user to pause nags first:
+
+- the "Nag me to go to bed" switch, so nagging turns off only after a pause,
+- the start time, the ideal bedtime, and the stop time,
+- every control of the Auto-start and Nag lock cards,
+- "Reset all to default",
+- "Quit" in the tray menu.
+
+The tier settings and the harshness stay free.
+
+**Auto-start.** The Auto-start card on the Settings tab has "Resume paused nags at" and a time (on and 12:00 PM by default). A pause ends at the first such time after the pause started (`TimeWindow.NextAt`), so a pause skips one night only. With auto-start off, a pause lasts until the user resumes.
+
+The pause is kept in memory only, so a restart of the app resumes nags. The app stores no other record of the user's nights than the time of the last input. Turning nagging off ends a pause, so nagging that is turned on again is not paused.
 
 ## Full-screen covers
 
@@ -156,7 +191,7 @@ If the file is gone or Windows can no longer play it, the app plays the built-in
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
-The "Reset all to default" button, at the right end of the tab row, asks the user to confirm and then replaces every value in this file with its default. It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
+The "Reset all to default" button, on the Settings tab, asks the user to confirm and then replaces every value in this file with its default. It is disabled while nags are [locked](#pause-and-nag-lock). It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
 
 The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the history window can show about 3 months while the ramp uses only the last 14. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, and it stays on the PC. "Reset all to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
 
@@ -182,8 +217,8 @@ The sound files are not byte-identical to SFX Kit. Each one was converted from 2
 ## Process and startup
 
 - **One instance.** `Program` holds the `MidnightManager.Running` mutex. A second launch, for example from the Start Menu, signals the `MidnightManager.Show` event and exits. The running instance then opens its window.
-- **Tray life.** Closing the window hides it. The app quits only from the tray menu, at sign-out, or at shutdown.
-- **Autostart.** The app uses the per-user `Run` registry value `Midnight Manager`, with the command `"<path>\MidnightManager.exe" /background`. The `/background` switch starts the app with the window hidden.
+- **Tray life.** Closing the window hides it. The app quits only from the tray menu, at sign-out, or at shutdown. While nags are [locked](#pause-and-nag-lock), "Quit" in the tray menu is disabled.
+- **Autostart.** The app uses the per-user `Run` registry value `Midnight Manager`, with the command `"<path>\MidnightManager.exe" /background`. The `/background` switch starts the app with the window hidden. The "Start with Windows" switch is on the Settings tab.
 
 ## Installer
 
@@ -192,7 +227,7 @@ The installer is per user and needs no admin rights. It installs to `%LOCALAPPDA
 - Setup stops with a message if .NET Framework 4.8 is missing. Windows 10 includes it only from version 1903.
 - The "Start Midnight Manager when Windows starts" task is selected by default. It writes the same `Run` value as the app's "Start with Windows" switch. Setup offers the task only on a fresh install, so an upgrade keeps the choice that the user made in the app.
 - The uninstaller always deletes the `Run` value, because the app's switch can write it even when the task was not selected.
-- `AppMutex` uses the app's mutex name. Setup and the uninstaller therefore ask the user to quit the running app before they replace or delete files.
+- `AppMutex` uses the app's mutex name. Setup and the uninstaller therefore ask the user to quit the running app before they replace or delete files. While nags are locked, the user must pause nags first, because "Quit" is disabled.
 - The `AppId` GUID in the script must never change. Windows uses it to match upgrades and the uninstaller to this app.
 
 ## Build and test

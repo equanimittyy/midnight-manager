@@ -131,7 +131,7 @@ namespace MidnightManager
 
         static Label ValueLabel(int y) => new Label
         {
-            Font = Theme.Bold(10f), ForeColor = Theme.Accent, TextAlign = ContentAlignment.MiddleRight,
+            Font = Theme.Bold(10f), TextAlign = ContentAlignment.MiddleRight,
             Bounds = new Rectangle(364, y, 58, 30),
         };
 

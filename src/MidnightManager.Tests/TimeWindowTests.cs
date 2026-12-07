@@ -52,4 +52,15 @@ public class TimeWindowTests
     {
         Assert.Equal(expected, TimeWindow.Format(minute));
     }
+
+    [Theory]
+    [InlineData(23, 0, 1)]
+    [InlineData(2, 0, 0)]
+    [InlineData(12, 0, 1)]
+    [InlineData(11, 59, 0)]
+    public void NextAtIsTheFirstMatchingTimeAfter(int hour, int minute, int days)
+    {
+        var after = new DateTime(2026, 12, 7, hour, minute, 0);
+        Assert.Equal(after.Date.AddDays(days).AddHours(12), TimeWindow.NextAt(after, 12 * 60));
+    }
 }

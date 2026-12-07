@@ -17,7 +17,7 @@ namespace MidnightManager
         public static readonly Color Text = Color.FromArgb(232, 237, 243);
         public static readonly Color Muted = Color.FromArgb(138, 150, 167);
         public static readonly Color Dim = Color.FromArgb(86, 98, 115);
-        public static readonly Color Accent = Color.FromArgb(192, 204, 218);
+        public static readonly Color Accent = Color.FromArgb(37, 99, 235);
         public static readonly Color Violet = Color.FromArgb(168, 85, 247);
         public static readonly Color Sky = Color.FromArgb(56, 189, 248);
         public static readonly Color Green = Color.FromArgb(52, 211, 153);
@@ -80,26 +80,42 @@ namespace MidnightManager
             return path;
         }
 
-        public static void DrawPill(Graphics g, Rectangle area, string text, Color color, Font font)
+        /// <summary>A rectangle with a 1 px edge. The edge is filled, not stroked, so it stays sharp under anti-aliasing.</summary>
+        public static void Box(Graphics g, Rectangle area, Color fill, Color edge)
+        {
+            using (var brush = new SolidBrush(edge))
+                g.FillRectangle(brush, area);
+            using (var brush = new SolidBrush(fill))
+                g.FillRectangle(brush, Rectangle.Inflate(area, -1, -1));
+        }
+
+        public static void CheckBox(Graphics g, Rectangle area, bool on, bool enabled, bool hot)
+        {
+            Color fill = !enabled ? Field : on ? Accent : hot ? FieldHover : Field;
+            Color edge = !enabled ? Line : on ? Accent : hot ? Muted : Dim;
+            Box(g, area, fill, edge);
+            if (!on) return;
+            var smoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(enabled ? Color.White : Dim, Math.Max(1.5f, area.Height * 0.14f)))
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(area.X + area.Width * 0.24f, area.Y + area.Height * 0.52f),
+                    new PointF(area.X + area.Width * 0.42f, area.Y + area.Height * 0.70f),
+                    new PointF(area.X + area.Width * 0.77f, area.Y + area.Height * 0.32f),
+                });
+            g.SmoothingMode = smoothing;
+        }
+
+        public static void DrawTag(Graphics g, Rectangle area, string text, Color color, Font font)
         {
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             var size = TextRenderer.MeasureText(g, text, font, Size.Empty, flags);
-            int height = Math.Min(area.Height, (int)(size.Height * 1.75f));
-            int dot = (int)(size.Height * 0.42f), pad = (int)(size.Height * 0.7f), gap = (int)(size.Height * 0.4f);
-            int width = pad + dot + gap + size.Width + pad;
-            var pill = new Rectangle(area.Right - width - 1, area.Y + (area.Height - height) / 2, width, height);
-
-            using (var shape = Rounded(pill, height / 2f))
-            using (var fill = new SolidBrush(Blend(Card, color, 0.15f)))
-            using (var edge = new Pen(Blend(Card, color, 0.45f)))
-            {
-                g.FillPath(fill, shape);
-                g.DrawPath(edge, shape);
-            }
+            int height = Math.Min(area.Height, (int)(size.Height * 1.6f)), pad = (int)(size.Height * 0.6f);
+            var tag = new Rectangle(area.Right - size.Width - 2 * pad, area.Y + (area.Height - height) / 2, size.Width + 2 * pad, height);
             using (var brush = new SolidBrush(color))
-                g.FillEllipse(brush, pill.X + pad, pill.Y + (height - dot) / 2f, dot, dot);
-            TextRenderer.DrawText(g, text, font, new Rectangle(pill.X + pad + dot + gap, pill.Y, size.Width + 2, height), color,
-                flags | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                g.FillRectangle(brush, tag);
+            TextRenderer.DrawText(g, text, font, tag, Background, flags | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
 
         [DllImport("dwmapi.dll")]
@@ -107,12 +123,12 @@ namespace MidnightManager
 
         const int DarkMode = 20, CornerPreference = 33, CaptionColor = 35;
 
-        /// <summary>Dark title bar and rounded corners. Windows 10 ignores the attributes it does not know.</summary>
+        /// <summary>Dark title bar and square corners. Windows 10 ignores the attributes it does not know.</summary>
         public static void StyleWindow(IntPtr window)
         {
-            int on = 1, round = 2, caption = ColorTranslator.ToWin32(Background);
+            int on = 1, square = 1, caption = ColorTranslator.ToWin32(Background);
             DwmSetWindowAttribute(window, DarkMode, ref on, sizeof(int));
-            DwmSetWindowAttribute(window, CornerPreference, ref round, sizeof(int));
+            DwmSetWindowAttribute(window, CornerPreference, ref square, sizeof(int));
             DwmSetWindowAttribute(window, CaptionColor, ref caption, sizeof(int));
         }
 

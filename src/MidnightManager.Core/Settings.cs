@@ -28,6 +28,7 @@ namespace MidnightManager.Core
         // A full cover fades its own Close button along with the tint, so it never goes fully invisible.
         public const int DefaultFullScreenOpacity = 95, MinFullScreenOpacity = 1;
 
+        public bool Quiet = true;
         public string Device = "";
         public int Threshold = 65;
         public double AlertAfterSeconds = 3;
@@ -82,6 +83,11 @@ namespace MidnightManager.Core
         public int NagCounterOpacity = 100;
         public double NagCounterX = 1;
         public double NagCounterY = 0;
+        public bool NagAutoStart = true;
+        public int NagAutoStartAt = 12 * 60;
+        public bool NagLock = true;
+        // Empty text means the built-in text.
+        public string NagLockText = "";
         // One entry per NagTier, Gentle first.
         public int[] NagIntervals = { 30, 15, 6, 3 };
         public bool[] NagNotifications = { true, false, false, false };
@@ -223,6 +229,7 @@ namespace MidnightManager.Core
             NagCounterOpacity = Limit(NagCounterOpacity, 0, 100);
             NagCounterX = Limit(NagCounterX, 0, 1);
             NagCounterY = Limit(NagCounterY, 0, 1);
+            NagAutoStartAt = Limit(NagAutoStartAt, 0, TimeWindow.MinutesPerDay - 1);
             for (int tier = 0; tier < NagSounds.Length; tier++)
             {
                 NagSounds[tier] = Limit(NagSounds[tier], NoSound, CustomSound);

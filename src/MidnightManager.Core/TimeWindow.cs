@@ -28,6 +28,12 @@ namespace MidnightManager.Core
             return Elapsed(fromMinute, timeOfDay) < Length(fromMinute, toMinute);
         }
 
+        public static DateTime NextAt(DateTime after, int minute)
+        {
+            var next = after.Date.AddMinutes(minute);
+            return next > after ? next : next.AddDays(1);
+        }
+
         public static string Format(int minute)
         {
             minute = ((minute % MinutesPerDay) + MinutesPerDay) % MinutesPerDay;
