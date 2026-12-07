@@ -217,7 +217,7 @@ namespace MidnightManager
             int inner = col - 32;
             const int MicHeight = 80, RulesHeight = 246;
 
-            var live = new Card { Text = "Live level", Bounds = new Rectangle(m, 0, col, pageHeight - MicHeight - gap) };
+            var live = new Card { Text = "Loudness", Bounds = new Rectangle(m, 0, col, pageHeight - MicHeight - gap) };
             page.Controls.Add(live);
             levelReadout = new Readout { StateFirst = true, Bounds = new Rectangle(16, 28, inner, 56) };
             live.Controls.Add(levelReadout);
@@ -304,7 +304,7 @@ namespace MidnightManager
             int inner = col - 32;
             const int TonightHeight = 188, ScheduleHeight = 284;
 
-            var tonight = new Card { Text = "Tonight", Bounds = new Rectangle(m, 0, col, TonightHeight) };
+            var tonight = new Card { Text = "Nag status", Bounds = new Rectangle(m, 0, col, TonightHeight) };
             page.Controls.Add(tonight);
             nagReadout = new Readout { Bounds = new Rectangle(16, 28, inner, 56) };
             tonight.Controls.Add(nagReadout);
@@ -399,7 +399,8 @@ namespace MidnightManager
             };
             habit.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowHistory(); };
             tips.SetToolTip(habit, "Your last 30 nights at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night, or right-click to clear the history.");
-            AddResetMenu(habit, () => nights.ToLines().Any(), () => ClearHistory(this), "Clear history");
+            var clearItem = AddResetMenu(habit, () => !NagsLocked && nights.ToLines().Any(), () => ClearHistory(this), "Clear history");
+            habit.ContextMenuStrip.Opening += (s, e) => clearItem.Text = NagsLocked ? "Clear history (pause nags first)" : "Clear history";
             ladder.Controls.Add(habit);
             for (int i = 0; i < tierRows.Length; i++)
             {
@@ -510,12 +511,13 @@ namespace MidnightManager
             return button;
         }
 
-        void AddResetMenu(Control target, Func<bool> changed, Action reset, string text = "Reset to default")
+        ToolStripMenuItem AddResetMenu(Control target, Func<bool> changed, Action reset, string text = "Reset to default")
         {
             var item = new ToolStripMenuItem(text, null, (s, e) => reset()) { Padding = new Padding(4, 5, 4, 5) };
             target.ContextMenuStrip = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = Theme.Regular(9.5f) };
             target.ContextMenuStrip.Items.Add(item);
             target.ContextMenuStrip.Opening += (s, e) => item.Enabled = changed();
+            return item;
         }
 
         static Label Note(Control parent, string text, int x, int y, Color? color = null)
@@ -686,6 +688,8 @@ namespace MidnightManager
 
         bool ClearHistory(IWin32Window owner)
         {
+            // Auto-start can end the pause while the history window is open.
+            if (NagsLocked) return false;
             if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and a pause adds no penalty words.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             nights.Clear();
@@ -699,7 +703,7 @@ namespace MidnightManager
             var now = DateTime.Now;
             string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
                 + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
-            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, ClearHistory))
+            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
                 dialog.ShowDialog(this);
         }
 

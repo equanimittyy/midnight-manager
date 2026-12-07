@@ -106,7 +106,7 @@ A night with no record, because the PC was off or asleep for the whole window, d
 
 The Ladder card has one box for each tier, filled with the colour of that tier. The box of the selected tier stays bright, and the boxes of the other three tiers are dimmed. A click on a box, or on a tier tab in the Tiers card, selects that tier and shows its settings. The play button next to a box shows that tier's nag.
 
-The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
+The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm. It is disabled while nags are [locked](#pause-and-nag-lock).
 
 Clicking it opens the history window (`HistoryDialog`). The window has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". A night on which nags were paused shows "Paused". Nights older than the 30 that set the ramp are dimmed. The window also has a "Clear history" button.
 
@@ -124,6 +124,7 @@ The Nag lock card on the Settings tab turns the lock on and off (off by default)
 - the start time, the ideal bedtime, and the stop time,
 - every control of the Auto-start and Nag lock cards,
 - "Reset all settings to default",
+- "Clear history", in the Ladder card's menu and in the history window, because it also clears the [pause penalty](#pause-penalty),
 - "Quit" in the tray menu.
 
 The tier settings and the harshness stay free.

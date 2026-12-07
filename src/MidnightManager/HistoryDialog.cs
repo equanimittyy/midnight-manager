@@ -49,8 +49,14 @@ namespace MidnightManager
                 list.Controls.Add(new Label { Text = "No nights recorded yet.", ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill });
             Controls.Add(list);
 
-            var clearButton = new FlatButton { Text = "Clear history", Bounds = new Rectangle(18, 462, 130, 36) };
+            var clearButton = new FlatButton { Text = "Clear history", Enabled = clear != null, Bounds = new Rectangle(18, 462, 130, 36) };
             clearButton.Click += (s, e) => { if (clear(this)) Close(); };
+            if (clear == null)
+                Controls.Add(new Label
+                {
+                    Text = "Pause nags to clear the history.", ForeColor = Theme.Amber, TextAlign = ContentAlignment.MiddleLeft,
+                    Bounds = new Rectangle(160, 462, 290, 36),
+                });
             var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(462, 462, 120, 36) };
             close.Click += (s, e) => Close();
             Controls.Add(clearButton);
