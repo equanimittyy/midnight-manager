@@ -165,7 +165,7 @@ namespace MidnightManager
             DoubleBuffered = true;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
-            var bar = new Panel { BackColor = Theme.Accent, Bounds = new Rectangle(0, 0, WindowWidth, BarHeight) };
+            var bar = new Panel { BackColor = Theme.Bar, Bounds = new Rectangle(0, 0, WindowWidth, BarHeight) };
             var tabs = new TabStrip("Quiet hours", "Bedtime", "Settings") { OnBar = true, Bounds = new Rectangle(M, 6, 3 * 124, BarHeight - 6), Font = Theme.Bold(9.5f) };
             bar.Controls.Add(tabs);
             Controls.Add(bar);

@@ -18,6 +18,7 @@ namespace MidnightManager
         public static readonly Color Muted = Color.FromArgb(138, 150, 167);
         public static readonly Color Dim = Color.FromArgb(86, 98, 115);
         public static readonly Color Accent = Color.FromArgb(37, 99, 235);
+        public static readonly Color Bar = Color.FromArgb(176, 188, 206);
         public static readonly Color Violet = Color.FromArgb(168, 85, 247);
         public static readonly Color Sky = Color.FromArgb(56, 189, 248);
         public static readonly Color Green = Color.FromArgb(52, 211, 153);

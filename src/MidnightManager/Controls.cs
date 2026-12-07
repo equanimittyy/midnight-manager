@@ -894,12 +894,12 @@ namespace MidnightManager
                 bool hot = Hot && area.Contains(Pointer);
                 if (i == selected || hot)
                 {
-                    Color fill = OnBar ? (i == selected ? Theme.Background : Theme.Blend(Theme.Accent, Color.White, 0.15f))
+                    Color fill = OnBar ? (i == selected ? Theme.Background : Theme.Blend(Theme.Bar, Color.White, 0.35f))
                         : i == selected ? Theme.Accent : Theme.FieldHover;
                     using (var brush = new SolidBrush(fill))
                         g.FillRectangle(brush, OnBar ? area : Rectangle.Intersect(area, Rectangle.Inflate(ClientRectangle, -1, -1)));
                 }
-                Color ink = OnBar ? (i == selected ? Theme.Text : Color.White) : i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
+                Color ink = OnBar ? (i == selected ? Theme.Text : Theme.Background) : i == selected ? Color.White : hot ? Theme.Text : Theme.Muted;
                 Write(g, tabs[i], Font, area, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
