@@ -104,7 +104,7 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
-The Ladder card has one box for each tier, filled with the colour of that tier. A white edge marks the tier that nags now. A click on a box opens the settings of that tier, and the play button next to it shows that tier's nag.
+The Ladder card has one box for each tier, filled with the colour of that tier. While nags run, the boxes of the other three tiers are dimmed, so the tier that nags now stands out. A click on a box opens the settings of that tier, and the play button next to it shows that tier's nag.
 
 The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm.
 
@@ -114,11 +114,11 @@ Clicking it opens the history window (`HistoryDialog`). The window has one row f
 
 The pause button in the status bar, and the pause item in the tray menu, pause nags only. Quiet hours have their own switch. While nags are paused, no nag shows and no nag sound plays. The app still observes the night for the [habit](#habit).
 
-To pause, the user must retype the nag lock text in `PauseLockDialog`. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the character counter under the box. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
+While the nag lock is on, the user must retype the nag lock text in `PauseLockDialog` to pause. While it is off, the pause button pauses at once. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the character counter under the box. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
 
-The Nag lock card on the Settings tab turns the lock on and off (on by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
+The Nag lock card on the Settings tab turns the lock on and off (off by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
 
-**Locked state.** Nags are locked while nagging is on and nags are not paused (`MainForm.NagsLocked`). Each way to stop the nags then waits for a pause, so it costs the lock text. While nags are locked, these controls are disabled, and an amber hint tells the user to pause nags first:
+**Locked state.** Nags are locked while nagging is on and nags are not paused (`MainForm.NagsLocked`). Each way to stop the nags then waits for a pause, so it costs the lock text while the lock is on. While nags are locked, these controls are disabled, and an amber hint tells the user to pause nags first:
 
 - the "Nag me to go to bed" switch, so nagging turns off only after a pause,
 - the start time, the ideal bedtime, and the stop time,

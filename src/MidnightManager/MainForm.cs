@@ -1246,7 +1246,7 @@ namespace MidnightManager
                 var tier = (NagTier)i;
                 var offset = nagger.TierOffset(tier);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), active && tier == currentTier);
+                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), active && tier != currentTier);
             }
         }
 

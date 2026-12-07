@@ -909,28 +909,25 @@ namespace MidnightManager
         readonly Font name = Theme.Bold(9.5f), detail = Theme.Regular(8.75f);
         string title = "", time = "", description = "";
         Color color = Theme.Muted;
-        bool current;
+        bool dimmed;
 
-        public void Display(string title, string time, string description, Color color, bool current)
+        public void Display(string title, string time, string description, Color color, bool dimmed)
         {
             this.title = title;
             this.time = time;
             this.description = description;
             this.color = color;
-            this.current = current;
+            this.dimmed = dimmed;
             Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Begin(e);
-            int edge = current ? Math.Max(2, (int)(2 * Theme.Scale)) : 0;
-            using (var white = new SolidBrush(Color.White))
-                g.FillRectangle(white, ClientRectangle);
-            using (var fill = new SolidBrush(color))
-                g.FillRectangle(fill, Rectangle.Inflate(ClientRectangle, -edge, -edge));
+            using (var fill = new SolidBrush(dimmed ? Theme.Blend(Theme.Background, color, 0.3f) : color))
+                g.FillRectangle(fill, ClientRectangle);
 
-            Color ink = Theme.Background;
+            Color ink = dimmed ? Theme.Muted : Theme.Background;
             int textX = (int)(Height * 0.3f), half = Height / 2;
             var nameSize = TextRenderer.MeasureText(g, title, name, Size.Empty, TextFormatFlags.NoPadding);
             Write(g, title, name, new Rectangle(textX, 0, nameSize.Width + 2, half + 2), ink, TextFormatFlags.Left | TextFormatFlags.Bottom);
