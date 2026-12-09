@@ -1343,7 +1343,8 @@ namespace MidnightManager
             askingPause = true;
             string until = settings.NagAutoStart ? "until " + TimeWindow.Format(settings.NagAutoStartAt) : "until you resume them";
             int paused = nights.PausedNights(nagger.NightOf(DateTime.Now));
-            using (var dialog = new PauseLockDialog(PauseLock.WithPenalty(PauseLock.TextOf(settings.NagLockText), paused, random), until))
+            string text = PauseLock.TextOf(settings.NagLockText);
+            using (var dialog = new PauseLockDialog(text, PauseLock.Penalty(text, paused, random), paused, until))
             {
                 bool earned = dialog.ShowDialog(Visible ? this : null) == DialogResult.OK;
                 askingPause = false;

@@ -54,10 +54,7 @@ namespace MidnightManager.Core
             Math.Max(0, Math.Min(PenaltyPerPause * pausedNights, MaxWords - WordCount(text)));
 
         /// <summary>The penalty words are random each time, so they cannot be learned by heart.</summary>
-        public static string WithPenalty(string text, int pausedNights, Random random)
-        {
-            var words = Enumerable.Range(0, PenaltyCount(text, pausedNights)).Select(_ => PenaltyWords[random.Next(PenaltyWords.Length)]);
-            return string.Join(" ", new[] { Normalize(text) }.Concat(words));
-        }
+        public static string Penalty(string text, int pausedNights, Random random) =>
+            string.Join(" ", Enumerable.Range(0, PenaltyCount(text, pausedNights)).Select(_ => PenaltyWords[random.Next(PenaltyWords.Length)]));
     }
 }

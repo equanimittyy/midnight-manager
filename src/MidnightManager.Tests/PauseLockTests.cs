@@ -57,16 +57,14 @@ public class PauseLockTests
     }
 
     [Fact]
-    public void WithPenaltyAppendsTheRandomWordsAfterTheText()
+    public void PenaltyHoldsOnlyTheRandomWords()
     {
-        string text = PauseLock.WithPenalty("Go to  bed.", 2, new Random(7));
-        Assert.StartsWith("Go to bed. ", text);
-        Assert.Equal(3 + 2 * PauseLock.PenaltyPerPause, PauseLock.WordCount(text));
+        Assert.Equal(2 * PauseLock.PenaltyPerPause, PauseLock.WordCount(PauseLock.Penalty("Go to bed.", 2, new Random(7))));
     }
 
     [Fact]
     public void NoPauseMeansNoPenalty()
     {
-        Assert.Equal("Go to bed.", PauseLock.WithPenalty("Go to bed.", 0, new Random(7)));
+        Assert.Equal("", PauseLock.Penalty("Go to bed.", 0, new Random(7)));
     }
 }
