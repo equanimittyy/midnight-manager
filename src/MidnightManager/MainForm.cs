@@ -52,7 +52,8 @@ namespace MidnightManager
 
         bool nagPaused, askingPause, loading, exiting, closeHintShown, editingCounter, shownLocked;
         string micError;
-        DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt;
+        DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt, coverNight;
+        int coversTonight;
         double shownLevel, flatSeconds;
 
         StatusText status;
@@ -195,7 +196,7 @@ namespace MidnightManager
             testAlert = new FlatButton { Text = "Test alert", Primary = true, Font = Theme.Bold(9.5f), Bounds = new Rectangle(WindowWidth - M - 130 - 10 - 120, 8, 120, 32) };
             testAlert.Click += (s, e) => Alert();
             testNag = new FlatButton { Text = "Test nag", Primary = true, Font = Theme.Bold(9.5f), Bounds = testAlert.Bounds, Visible = false };
-            testNag.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle, DateTime.Now);
+            testNag.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle, DateTime.Now, scheduled: false);
             statusBar.Controls.Add(testAlert);
             statusBar.Controls.Add(testNag);
             Controls.Add(statusBar);
@@ -410,7 +411,7 @@ namespace MidnightManager
                 tierRows[i].Click += (s, e) => tierTabs.Selected = (int)tier;
                 ladder.Controls.Add(tierRows[i]);
                 var preview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 16 - 38, top + 3, 38, 34) };
-                preview.Click += (s, e) => Nag(tier, DateTime.Now);
+                preview.Click += (s, e) => Nag(tier, DateTime.Now, scheduled: false);
                 ladder.Controls.Add(preview);
             }
         }
@@ -801,10 +802,11 @@ namespace MidnightManager
                 if (changed) SaveNights();
             }
             UpdateHabit(now);
-            if (NagActive(now) && !desktop.Hidden)
+            if (CoverHolding && !NagActive(now)) overlay.Release();
+            if (NagActive(now) && !desktop.Hidden && !CoverHolding)
             {
                 var tier = nagger.Poll(now);
-                if (tier != null) Nag(tier.Value, now);
+                if (tier != null) Nag(tier.Value, now, scheduled: true);
             }
             ShowTonight(now);
             ShowCounter(now);
@@ -894,7 +896,7 @@ namespace MidnightManager
             if (settings.SoftFullScreen) ShowLoudSoftCover();
             if (settings.FullScreen)
                 ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody),
-                    Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY);
+                    Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY, "");
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
@@ -999,7 +1001,7 @@ namespace MidnightManager
         }
 
 
-        void Nag(NagTier tier, DateTime now)
+        void Nag(NagTier tier, DateTime now, bool scheduled)
         {
             int index = (int)tier;
             if (settings.NagNotifications[index])
@@ -1009,7 +1011,7 @@ namespace MidnightManager
             if (settings.NagFullScreens[index])
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
                     Ink(settings.NagFullScreenTextColors[index], settings.NagFullScreenTextOpacities[index]), settings.NagFullScreenOpacities[index],
-                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index]);
+                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index], scheduled ? NextCoverPenalty(now) : "");
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index]) FlashNagBanner(tier);
 
@@ -1018,13 +1020,29 @@ namespace MidnightManager
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
-        void ShowCover(string title, string body, Color ink, int opacity, double x, double y)
+        // In memory only: the privacy rule lets nights.txt hold only the last input and the pause mark.
+        string NextCoverPenalty(DateTime now)
         {
-            if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
-            overlay.Present(title, body, ink, opacity, x, y);
+            var night = nagger.NightOf(now);
+            if (night != coverNight) (coverNight, coversTonight) = (night, 0);
+            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night)), random);
+        }
+
+        void ShowCover(string title, string body, Color ink, int opacity, double x, double y, string penalty)
+        {
+            // Otherwise a test would swap a holding cover for a free one, an escape from the words.
+            if (CoverHolding) return;
+            if (overlay == null || overlay.IsDisposed)
+            {
+                overlay = new NagOverlay();
+                overlay.Typed += () => nagger.RestartGap(DateTime.Now);
+            }
+            overlay.Present(title, body, ink, opacity, x, y, penalty);
         }
 
         bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
+
+        bool CoverHolding => CoverShowing && overlay.Holding;
 
         void ShowSoftCover(string title, string body, Color ink, int opacity, double x, double y)
         {
@@ -1347,7 +1365,8 @@ namespace MidnightManager
             string until = settings.NagAutoStart ? "until " + TimeWindow.Format(settings.NagAutoStartAt) : "until you resume them";
             int paused = nights.PausedNights(nagger.NightOf(DateTime.Now));
             string text = PauseLock.TextOf(settings.NagLockText);
-            using (var dialog = new PauseLockDialog(text, PauseLock.Penalty(text, paused, random), paused, until))
+            using (var dialog = new TypingDialog("Pause nags", "To pause nags " + until + ", type this text exactly.", text, PauseLock.Penalty(text, paused, random),
+                "Penalty for " + paused + (paused == 1 ? " paused night" : " paused nights") + ": type these words exactly."))
             {
                 bool earned = dialog.ShowDialog(Visible ? this : null) == DialogResult.OK;
                 askingPause = false;

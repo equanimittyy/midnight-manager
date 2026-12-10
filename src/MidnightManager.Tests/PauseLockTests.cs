@@ -48,9 +48,9 @@ public class PauseLockTests
     [Theory]
     [InlineData(100, 0, 0)]
     [InlineData(100, 3, 150)]
-    [InlineData(100, 8, 400)]
-    [InlineData(100, 30, 400)]
-    [InlineData(600, 5, 0)]
+    [InlineData(100, 30, 1500)]
+    [InlineData(2900, 8, 100)]
+    [InlineData(3100, 5, 0)]
     public void PenaltyAddsFiftyWordsPerPauseUpToTheCap(int textWords, int pausedNights, int expected)
     {
         Assert.Equal(expected, PauseLock.PenaltyCount(string.Join(" ", Enumerable.Repeat("word", textWords)), pausedNights));

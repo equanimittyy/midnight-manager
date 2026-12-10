@@ -75,7 +75,7 @@ These rules protect the user and the people near them:
 
 - **Nobody at the screen.** While the PC is locked, the display is off, or a screen saver runs, no nag shows and no sound plays (`DesktopWatch`). When the user comes back, a nag that came due in that time shows at once. A video player keeps the display on, so a user who watches a video late at night still gets nags.
 - **Away from the PC.** If there was no keyboard or mouse input for 10 minutes, nags show without sound. A user who falls asleep with the PC on does not wake up to an alarm.
-- **The full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. If nobody clicks it within 10 seconds, the cover closes by itself, so it does not hold the screen of a user who is asleep or away.
+- **A free full-screen cover always ends.** The dismiss button unlocks after 8 seconds. One click then closes the cover. If nobody clicks it within 10 seconds, the cover closes by itself, so it does not hold the screen of a user who is asleep or away. A cover with [penalty words](#full-screen-penalty) holds the screen until the user types them, but it closes when nags stop, so it never holds the screen after the stop time.
 - **Daylight saving time.** If the clock moves back during the night, the scheduler treats the last nag as old and nags again. It does not go silent for an hour.
 
 ### Overtime counter
@@ -114,7 +114,7 @@ Clicking it opens the history window (`HistoryDialog`). The window has one row f
 
 The pause button in the status bar, and the pause item in the tray menu, pause nags only. Quiet hours have their own switch. While nags are paused, no nag shows and no nag sound plays. The app still observes the night for the [habit](#habit).
 
-While the nag lock is on and nags are locked (see **Locked state** below), the user must retype the nag lock text in `PauseLockDialog` to pause. Otherwise, the pause button pauses at once. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the character counter under the box. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The shown text scrolls so that the line being typed is the top line, and it stops when the last line is in view. The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
+While the nag lock is on and nags are locked (see **Locked state** below), the user must retype the nag lock text in `TypingDialog` to pause. Otherwise, the pause button pauses at once. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the character counter under the box. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The shown text scrolls so that the line being typed is the top line, and it stops when the last line is in view. The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
 
 The Nag lock card on the Settings tab turns the lock on and off (off by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
 
@@ -137,9 +137,29 @@ The pause itself is kept in memory only, so a restart of the app resumes nags. T
 
 A night counts as paused when nags were paused at some time inside that night's nag window (`NightLog.MarkPaused`). So a pause that ends before the window costs nothing later. A night counts once, however often the user pauses in it. The mark is stored with the night's bedtime in `nights.txt`, and "Clear history" removes it with the rest of the record.
 
-Each paused night in the 30 nights before tonight adds 50 random penalty words (`PauseLock.Penalty`). The total of the lock text and the penalty stops at 500 words, and a custom text that is already longer gets no penalty. The lock dialog shows the penalty words only after the lock text matches. It then replaces the lock text with the penalty words, clears the typed text, and names the number of paused nights in its instruction. "Pause nags" is enabled only when the penalty words match too. Cancel ends the pause attempt, and the next attempt starts again from the lock text. The words are short common words, new for each pause attempt, so they cannot be learned by heart. Tonight does not count, so a second pause tonight costs the same as the first. The penalty applies only when a pause asks for the lock text.
+Each paused night in the 30 nights before tonight adds 50 random penalty words (`PauseLock.Penalty`). The total of the lock text and the penalty stops at 3,000 words (`PauseLock.MaxWords`), and a custom text that is already longer gets no penalty. The lock dialog shows the penalty words only after the lock text matches. It then replaces the lock text with the penalty words, clears the typed text, and names the number of paused nights in its instruction. "Pause nags" is enabled only when the penalty words match too. Cancel ends the pause attempt, and the next attempt starts again from the lock text. The words are short common words, new for each pause attempt, so they cannot be learned by heart. Tonight does not count, so a second pause tonight costs the same as the first. The penalty applies only when a pause asks for the lock text.
 
 The Nag lock card and the top of the history window show the number of penalty words, as "Additional penalty to pause: 150 words". The history window also shows "Paused" in the row of each paused night.
+
+### Full-screen penalty
+
+The first "Full screen" nag covers of each night are free: they close with one click after 8 seconds, or by themselves 10 seconds later. After the free covers, the user must type random penalty words to close each cover (`CoverPenalty.Count`).
+
+| Cover of the night | Penalty words |
+|---|---|
+| Up to the number of free covers | None |
+| The first after the free covers | The base |
+| Each later cover | 50 more than the cover before |
+
+- **Free covers.** There are 10 free covers, less 1 for each full 30 minutes of the mean lateness, and at least 5 (`CoverPenalty.FreeCovers`). So a mean of 0 to 29 minutes late gives 10, 30 minutes gives 9, and 150 minutes or more gives 5. With no recorded nights, or with a mean at or before the ideal bedtime, there are 10.
+- **Base.** The base is the mean lateness, 1 word for each minute late, and at least 50 words. So a habit of late nights makes the first paid cover cost more.
+- **Mean lateness.** The free covers and the base both use the mean lateness of the recorded nights in the 30 nights before tonight. These are the same nights that set the [ramp](#habit), but harshness and the improvement bonus do not change the mean. Tonight is not included, so both stay the same for the whole night.
+- **Cap.** A cover costs at most 3,000 words, the same cap as the [pause penalty](#pause-penalty).
+- **Night.** The count of covers starts again each night. The count is kept in memory only, because the app stores only input times and pause marks about the user's nights (see [Settings](#settings)). So a restart of the app also starts the count again.
+- **Typing.** After the button unlocks, it shows the number of words, for example "Type 120 words to close". A click opens `TypingDialog`, the same dialog as the pause lock, with the penalty words. When they match, the cover closes. Cancel or Esc goes back to the cover and drops the typed text. The words are the short common words of the pause penalty (`PauseLock.Words`), new for each cover.
+- **Holding.** The cover does not close by itself, and Alt+F4 does not close it. It closes without the words when nags stop: the user pauses nags, nagging turns off, or the stop time comes (`NagOverlay.Release`).
+- **No nag on top.** While the cover holds the screen, no new nag comes and no nag sound plays. A test does not replace the cover. After the user types the words, the next nag waits a full gap of the tier at that time (`NagScheduler.RestartGap`). Without this, a gap or a tier start that passed during the typing would make the next nag due at once, and the covers would follow each other with no break.
+- **Scheduled nags only.** "Test nag" and the play buttons of the Ladder card show a free cover and do not count. The quiet-hours "Full screen" alert is always free.
 
 ## Full-screen covers
 
@@ -151,7 +171,7 @@ The "Alert" dropdown offers two covers. Both fill the screen under the mouse poi
 | Look | A navy tint, with the text near the top by default | Navy, with the text and the "Close" button in the centre by default |
 | Opacity | 20 % by default, from 0 % to 100 % | 95 % by default, from 1 % to 100 % |
 | Mouse and keyboard | Never takes focus, and every click goes through to the window below | Takes focus and blocks the mouse, and the dismiss button unlocks after 8 seconds |
-| How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close", or by itself 10 seconds after the button unlocks |
+| How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close", or by itself 10 seconds after the button unlocks. A nag cover with [penalty words](#full-screen-penalty) ends only when the user types them or nags stop. |
 
 Both covers show while a full-screen app, such as a game or a full-screen video, is in front. The "Full screen" cover also takes focus from that app, because an exclusive full-screen game stays above every window until it loses focus. So the cover drops such a game to the desktop.
 

@@ -7,11 +7,11 @@ using MidnightManager.Core;
 namespace MidnightManager
 {
     /// <summary>
-    /// Asks the user to retype the lock text before nags pause. The part typed correctly turns green and the first typo
-    /// turns red, and typing stops until the typo is deleted, so a long text stays possible to finish. Paste is off, so
-    /// the text must be typed.
+    /// Asks the user to type a text exactly: the lock text before nags pause, or the penalty words before the full-screen
+    /// nag closes. The part typed correctly turns green and the first typo turns red, and typing stops until the typo is
+    /// deleted, so a long text stays possible to finish. Paste is off, so the text must be typed.
     /// </summary>
-    sealed class PauseLockDialog : Form
+    sealed class TypingDialog : Form
     {
         const int SetRedraw = 0x000B, SetScrollPosition = 0x0400 + 222;
 
@@ -21,24 +21,24 @@ namespace MidnightManager
         [DllImport("user32.dll")]
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref Point lParam);
 
-        readonly int pausedNights;
+        readonly string penaltyInstruction;
         readonly Label instruction;
         readonly RichTextBox shown;
         readonly TextBox typed;
         readonly Label progress;
-        readonly FlatButton pause;
+        readonly FlatButton confirm;
         string target, penalty;
         bool typo;
 
-        public PauseLockDialog(string text, string penalty, int pausedNights, string until)
+        public TypingDialog(string action, string instruction, string text, string penalty = "", string penaltyInstruction = "")
         {
             target = PauseLock.Normalize(text);
             this.penalty = penalty;
-            this.pausedNights = pausedNights;
+            this.penaltyInstruction = penaltyInstruction;
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "Pause nags";
+            Text = action;
             Font = Theme.Regular(9.5f);
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
@@ -49,8 +49,8 @@ namespace MidnightManager
             TopMost = true;
             KeyPreview = true;
 
-            instruction = new Label { Text = "To pause nags " + until + ", type this text exactly.", Bounds = new Rectangle(18, 16, 484, 20) };
-            Controls.Add(instruction);
+            this.instruction = new Label { Text = instruction, Bounds = new Rectangle(18, 16, 484, 20) };
+            Controls.Add(this.instruction);
 
             var frame = new Panel { BackColor = Theme.Field, Padding = new Padding(8), Bounds = new Rectangle(18, 44, 484, 150) };
             shown = new RichTextBox
@@ -78,10 +78,10 @@ namespace MidnightManager
 
             var cancel = new FlatButton { Text = "Cancel", Bounds = new Rectangle(272, 394, 110, 36) };
             cancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
-            pause = new FlatButton { Text = "Pause nags", Primary = true, Font = Theme.Bold(10f), Enabled = false, Bounds = new Rectangle(392, 394, 110, 36) };
-            pause.Click += (s, e) => DialogResult = DialogResult.OK;
+            confirm = new FlatButton { Text = action, Primary = true, Font = Theme.Bold(10f), Enabled = false, Bounds = new Rectangle(392, 394, 110, 36) };
+            confirm.Click += (s, e) => DialogResult = DialogResult.OK;
             Controls.Add(cancel);
-            Controls.Add(pause);
+            Controls.Add(confirm);
 
             ClientSize = new Size(520, 448);
             ResumeLayout(false);
@@ -93,7 +93,7 @@ namespace MidnightManager
             if (penalty.Length > 0 && PauseLock.Matches(target, typed.Text))
             {
                 (target, penalty) = (penalty, "");
-                instruction.Text = "Penalty for " + pausedNights + (pausedNights == 1 ? " paused night" : " paused nights") + ": type these words exactly.";
+                instruction.Text = penaltyInstruction;
                 shown.Text = target;
                 // Clear raises TextChanged, which checks the typed text against the penalty.
                 typed.Clear();
@@ -122,7 +122,7 @@ namespace MidnightManager
 
             progress.ForeColor = typo ? Theme.Red : Theme.Muted;
             progress.Text = matched + " of " + target.Length + " characters";
-            pause.Enabled = PauseLock.Matches(target, typed.Text);
+            confirm.Enabled = PauseLock.Matches(target, typed.Text);
         }
 
         // Not ScrollToCaret: it scrolls to the end and back after the redraw is on, so the text jumped on each key.
