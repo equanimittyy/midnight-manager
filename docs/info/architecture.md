@@ -97,6 +97,7 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 - **Observed bedtime** is the time of the last keyboard or mouse input of the night. The app observes while the time is inside the nag window and nagging is on, also while nags are paused, because the history records what the user does, not what the app shows. The input time can be earlier than the start time.
 - **Sleep gap.** After an idle gap of 3 hours or more that starts at or after the start time, the night is closed, and later input does not change it. So a user who goes to bed at 1:00 AM and uses the PC at 5:00 AM gets 1:00 AM. A gap that starts before the start time is a break in the evening, not sleep. The stored bedtime is always the latest input, so a new input 3 hours or more after it proves the gap, even after a restart or while the PC sleeps.
 - **Lateness** of a night is the observed bedtime minus that night's ideal bedtime, in minutes, limited to that night's window. An idle evening counts as in bed at the start time. Because each night keeps its own schedule, a later change to the schedule does not change how late past nights were.
+- **Grace.** A night up to 30 minutes past its ideal bedtime counts as on time, so it costs nothing (`NightLog.Graced`). A later night counts its full lateness, not only the minutes past the grace, so the grace rewards near-on-time nights only. The history window and the habit line still show the real lateness.
 - **Cost** of a late night is its lateness multiplied by 2 × the "Harshness" slider (0 % to 100 %, 50 % by default). An early night always gives back 1 minute for each early minute. The cost is applied to each night before the mean, so at a high harshness a late night outweighs an early night of the same size.
 - **Ramp** is 2 hours minus the mean cost of the recorded nights in the 30 calendar nights before tonight, limited to the range from 30 minutes to 4 hours, plus the improvement bonus. With no recorded nights, the ramp is 2 hours. Tonight is not included, so the ladder times stay the same for the whole night.
 - **Improvement bonus** (`NightLog.Improvement`) is the number of minutes by which last night was earlier than the mean lateness of the 30 calendar nights before it. Harshness does not change it. It is added after the 30-minute limit, and the total ramp is at most 4 hours. So a night that is still past the ideal bedtime, but earlier than usual, gives a gentler next night, even when the habit holds the ramp at 30 minutes. If last night has no record, or if it was not earlier than that mean, there is no bonus.
@@ -151,9 +152,16 @@ The first "Full screen" nag covers of each night are free: they close with one c
 | The first after the free covers | The base |
 | Each later cover | 50 more than the cover before |
 
-- **Free covers.** There are 10 free covers, less 1 for each full 30 minutes of the mean lateness, and at least 5 (`CoverPenalty.FreeCovers`). So a mean of 0 to 29 minutes late gives 10, 30 minutes gives 9, and 150 minutes or more gives 5. With no recorded nights, or with a mean at or before the ideal bedtime, there are 10.
-- **Base.** The base is the mean lateness, 1 word for each minute late, and at least 50 words. So a habit of late nights makes the first paid cover cost more.
-- **Mean lateness.** The free covers and the base both use the mean lateness of the recorded nights in the 30 nights before tonight. These are the same nights that set the [ramp](#habit), but harshness and the improvement bonus do not change the mean. Tonight is not included, so both stay the same for the whole night.
+- **Mean lateness.** The free covers and the base use the mean lateness of the recorded nights in the 30 nights before tonight, after the [grace](#habit). These are the same nights that set the [ramp](#habit), but harshness does not change the mean. Tonight is not included, so the free covers and the base stay the same for the whole night.
+- **Free covers** (`CoverPenalty.FreeCovers`) are the sum of three parts:
+
+  | Part | Free covers |
+  |---|---|
+  | Habit | 10, less 1 for each full 30 minutes of the mean lateness, and at least 5. A mean below 30 minutes gives 10, 30 to 59 minutes gives 9, and 150 minutes or more gives 5. |
+  | Improvement | 1 for each full 30 minutes of the [improvement bonus](#habit), added above the floor of 5, as for the ramp. |
+  | On-time nights | 1 for each 3 on-time nights in the 30 nights before tonight. A night is on time when it is at most 30 minutes late, and an early night is on time too. |
+
+- **Base.** The base is the mean lateness less the improvement bonus, 1 word for each minute, and at least 50 words. So a habit of late nights makes the first paid cover cost more, and a night earlier than usual makes it cost less.
 - **Cap.** A cover costs at most 3,000 words, the same cap as the [pause penalty](#pause-penalty).
 - **Night.** The count of covers starts again each night. The count is kept in memory only, because the app stores only input times and pause marks about the user's nights (see [Settings](#settings)). So a restart of the app also starts the count again.
 - **Typing.** After the button unlocks, it shows the number of words, for example "Type 120 words to close". A click opens `TypingDialog`, the same dialog as the pause lock, with the penalty words. When they match, the cover closes. Cancel or Esc goes back to the cover and drops the typed text. The words are the short common words of the pause penalty (`PauseLock.Words`), new for each cover.

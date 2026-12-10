@@ -1025,7 +1025,7 @@ namespace MidnightManager
         {
             var night = nagger.NightOf(now);
             if (night != coverNight) (coverNight, coversTonight) = (night, 0);
-            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night)), random);
+            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night), nights.Improvement(night)), random);
         }
 
         void ShowCover(string title, string body, Color ink, int opacity, double x, double y, string penalty)

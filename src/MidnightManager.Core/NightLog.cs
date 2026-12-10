@@ -18,6 +18,7 @@ namespace MidnightManager.Core
         /// <summary>An idle gap this long that starts inside the window is sleep, so later input is an early start to the day.</summary>
         public static readonly TimeSpan SleepGap = TimeSpan.FromHours(3);
         public static readonly TimeSpan NeutralRamp = TimeSpan.FromHours(2);
+        public const double GraceMinutes = 30;
         public static readonly TimeSpan ShortestRamp = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan LongestRamp = TimeSpan.FromHours(4);
         const string NightFormat = "yyyy-MM-dd", BedtimeFormat = "yyyy-MM-dd HH:mm", ClockFormat = @"hh\:mm", PausedMark = "paused";
@@ -144,6 +145,9 @@ namespace MidnightManager.Core
             return Math.Max(0, before.Average() - LatenessOf(lastNight, night));
         }
 
+        // Past the grace a night counts its full lateness, not only the excess, so the grace rewards near-on-time nights only.
+        public static double Graced(double lateness) => lateness > 0 && lateness <= GraceMinutes ? 0 : lateness;
+
         /// <summary>
         /// A late minute costs 2 × harshness / 100 minutes of ramp, and an early minute gives one back. The cost is applied
         /// to each night before the mean, so at a high harshness one late night outweighs an early night of the same size.
@@ -152,7 +156,7 @@ namespace MidnightManager.Core
         public static TimeSpan Ramp(IReadOnlyCollection<double> lateness, int harshness, double improvement)
         {
             if (lateness.Count == 0) return NeutralRamp;
-            double habit = lateness.Average(minutes => minutes > 0 ? minutes * 2 * harshness / 100.0 : minutes);
+            double habit = lateness.Select(Graced).Average(minutes => minutes > 0 ? minutes * 2 * harshness / 100.0 : minutes);
             var ramp = NeutralRamp - TimeSpan.FromMinutes(habit);
             if (ramp < ShortestRamp) ramp = ShortestRamp;
             ramp += TimeSpan.FromMinutes(improvement);

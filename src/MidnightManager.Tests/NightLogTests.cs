@@ -101,7 +101,7 @@ public class NightLogTests
 
     [Theory]
     [InlineData(0, 120)]
-    [InlineData(30, 90)]
+    [InlineData(31, 89)]
     [InlineData(90, 30)]
     [InlineData(150, 30)]
     [InlineData(-60, 180)]
@@ -109,6 +109,14 @@ public class NightLogTests
     public void RampShrinksWithLateNightsAndStaysInBounds(double lateness, double rampMinutes)
     {
         Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50, 0));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(30)]
+    public void NightWithinTheGraceCostsNothing(double lateness)
+    {
+        Assert.Equal(NightLog.NeutralRamp, NightLog.Ramp(new[] { lateness }, 100, 0));
     }
 
     [Fact]
