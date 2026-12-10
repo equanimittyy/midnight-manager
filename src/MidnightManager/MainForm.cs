@@ -50,7 +50,7 @@ namespace MidnightManager
         NagOverlay overlay;
         SoftCover softCover;
 
-        bool nagPaused, askingPause, loading, exiting, closeHintShown, editingCounter;
+        bool nagPaused, askingPause, loading, exiting, closeHintShown, editingCounter, shownLocked;
         string micError;
         DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt;
         double shownLevel, flatSeconds;
@@ -677,6 +677,8 @@ namespace MidnightManager
         {
             if (MessageBox.Show(this, "Reset all settings on every tab to their defaults? This cannot be undone.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            // The nag window can start while the question is open.
+            if (NagsLocked) return;
             bool micChanged = settings.Device.Length > 0;
             settings = new Settings();
             nagPaused = false;
@@ -688,7 +690,7 @@ namespace MidnightManager
 
         bool ClearHistory(IWin32Window owner)
         {
-            // Auto-start can end the pause while the history window is open.
+            // Nags can lock while the history window is open: auto-start ends the pause, or the nag window starts.
             if (NagsLocked) return false;
             if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and a pause adds no penalty words.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
@@ -749,7 +751,7 @@ namespace MidnightManager
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             harshness.Enabled = counterToggle.Enabled = counterText.Enabled = settings.Nag;
-            bool locked = NagsLocked;
+            bool locked = shownLocked = NagsLocked;
             nagToggle.Enabled = nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = !locked;
             nagAutoStart.Enabled = nagLock.Enabled = resetButton.Enabled = !locked;
             nagAutoStartAt.Enabled = !locked && settings.NagAutoStart;
@@ -778,7 +780,7 @@ namespace MidnightManager
         bool NagActive(DateTime now) => !nagPaused && settings.Nag && nagger.IsActive(now);
 
         /// <summary>While nags run, every way to stop them waits for a pause, and a pause asks for the lock text.</summary>
-        bool NagsLocked => settings.Nag && !nagPaused;
+        bool NagsLocked => NagActive(DateTime.Now);
 
         DateTime PauseEnd => TimeWindow.NextAt(pausedAt, settings.NagAutoStartAt);
 
@@ -790,6 +792,7 @@ namespace MidnightManager
                 nagPaused = false;
                 Apply();
             }
+            if (NagsLocked != shownLocked) Apply();
             UpdateMic(now);
             if (settings.Nag && nagger.IsActive(now))
             {
@@ -1331,7 +1334,7 @@ namespace MidnightManager
         void TogglePause()
         {
             if (askingPause || !settings.Nag) return;
-            if (!nagPaused && settings.NagLock && !EarnPause()) return;
+            if (NagsLocked && settings.NagLock && !EarnPause()) return;
             nagPaused = !nagPaused;
             pausedAt = DateTime.Now;
             Apply();
