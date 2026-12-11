@@ -102,13 +102,13 @@ public class CoverPenaltyTests
     [Fact]
     public void APausePrepaysThePaidCoversUntilTheUsualBedtime()
     {
-        Assert.Equal(20 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 6, Week(120), 0, Night.AddHours(22)));
+        Assert.Equal(19 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 6, Week(120), 0, Night.AddHours(22)));
     }
 
     [Fact]
     public void APauseDoesNotPrepayTheFreeCoversLeft()
     {
-        Assert.Equal(14 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 0, Week(120), 0, Night.AddHours(22)));
+        Assert.Equal(13 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 0, Week(120), 0, Night.AddHours(22)));
     }
 
     [Fact]

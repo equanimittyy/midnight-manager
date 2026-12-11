@@ -12,7 +12,7 @@ namespace MidnightManager.Core
     public static class CoverPenalty
     {
         const int MostHabitCovers = 10, FewestHabitCovers = 5, MinutesPerCover = 30, OnTimeNightsPerCover = 3;
-        const double LateMinutesPerSpeedStep = 30, MostWordsPerMinute = 4;
+        const double LateMinutesPerSpeedStep = 30, MostWordsPerMinute = 4, TypingWordsPerMinute = 40;
 
         public static int FreeCovers(IReadOnlyCollection<double> lateness, double improvement) =>
             Math.Max(FewestHabitCovers, MostHabitCovers - (int)(Math.Max(0, Mean(lateness)) / MinutesPerCover))
@@ -28,7 +28,8 @@ namespace MidnightManager.Core
             return Math.Min(PauseLock.MaxWords, (int)Math.Round(gapMinutes * speed));
         }
 
-        // An estimate: it steps by each tier's interval and skips the nag that a new tier sends at once.
+        // An estimate: the next nag waits a full gap after the words, typed at an assumed speed, and the nag that a new tier
+        // sends at once is skipped.
         public static int Prepay(NagScheduler schedule, IReadOnlyList<bool> fullScreens, int coversShown, IReadOnlyCollection<double> lateness,
             double improvement, DateTime from)
         {
@@ -39,8 +40,9 @@ namespace MidnightManager.Core
             {
                 var tier = NagLadder.TierAt(schedule.IntensityAt(time));
                 int gap = schedule.IntervalMinutes[(int)tier];
-                if (fullScreens[(int)tier]) words += Count(++cover, lateness, improvement, (time - ideal).TotalMinutes, gap);
-                time = time.AddMinutes(gap);
+                int cost = fullScreens[(int)tier] ? Count(++cover, lateness, improvement, (time - ideal).TotalMinutes, gap) : 0;
+                words += cost;
+                time = time.AddMinutes(gap + cost / TypingWordsPerMinute);
             }
             return words;
         }
