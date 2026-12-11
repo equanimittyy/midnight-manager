@@ -9,7 +9,7 @@ public class CoverPenaltyTests
     static readonly double[] NoNights = new double[0];
     static readonly bool[] RelentlessCovers = { false, false, false, true };
 
-    static double[] Week(double lateness) => Enumerable.Repeat(lateness, 7).ToArray();
+    static double[] Week(double lateness) => Enumerable.Repeat(lateness, NightLog.TrustedNights).ToArray();
 
     static NagScheduler ScheduleOfATwoHourHabit() => new NagScheduler { RampLength = TimeSpan.FromMinutes(30) };
 
@@ -28,6 +28,12 @@ public class CoverPenaltyTests
     public void NoHistoryGivesTenFreeCovers()
     {
         Assert.Equal(10, CoverPenalty.FreeCovers(NoNights, 0));
+    }
+
+    [Fact]
+    public void OneLateNightWithNoHistoryIsNotALateHabit()
+    {
+        Assert.Equal(10, CoverPenalty.FreeCovers(new[] { 180.0 }, 0));
     }
 
     [Fact]

@@ -46,6 +46,6 @@ namespace MidnightManager.Core
 
         static double Habit(IReadOnlyCollection<double> lateness, double improvement) => Mean(lateness) - improvement;
 
-        static double Mean(IReadOnlyCollection<double> lateness) => lateness.Count == 0 ? 0 : lateness.Average(NightLog.Graced);
+        static double Mean(IReadOnlyCollection<double> lateness) => NightLog.HabitMean(lateness.Select(NightLog.Graced));
     }
 }

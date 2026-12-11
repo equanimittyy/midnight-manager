@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using MidnightManager.Core;
 using Xunit;
 
@@ -14,6 +15,8 @@ public class NightLogTests
     static bool See(NightLog log, DateTime input) => log.Observe(Schedule(), input < Evening(22) ? Evening(22) : input, input);
 
     static double LatenessOf(NightLog log) => Assert.Single(log.Lateness(Night.AddDays(1)));
+
+    static double[] Week(double lateness) => Enumerable.Repeat(lateness, NightLog.TrustedNights).ToArray();
 
     [Fact]
     public void KeepsTheLatestInputOfTheNight()
@@ -108,7 +111,22 @@ public class NightLogTests
     [InlineData(-300, 240)]
     public void RampShrinksWithLateNightsAndStaysInBounds(double lateness, double rampMinutes)
     {
-        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50, 0));
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(Week(lateness), 50, 0));
+    }
+
+    [Fact]
+    public void OneLateNightWithNoHistoryCountsAsOneOfAWeek()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(90), NightLog.Ramp(new[] { 210.0 }, 50, 0));
+    }
+
+    [Theory]
+    [InlineData(new double[0], 0)]
+    [InlineData(new[] { 210.0 }, 30)]
+    [InlineData(new[] { 70.0, 70, 70, 70, 70, 70, 70, 70 }, 70)]
+    public void HabitMeanCountsMissingNightsAsOnTimeUntilAWeekIsRecorded(double[] lateness, double expected)
+    {
+        Assert.Equal(expected, NightLog.HabitMean(lateness));
     }
 
     [Theory]
@@ -131,7 +149,7 @@ public class NightLogTests
     [InlineData(100, 90)]
     public void HarshnessRaisesTheCostOfALateNightOnly(int harshness, double rampMinutes)
     {
-        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { 60.0, -60.0 }, harshness, 0));
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { 60.0, -60, 60, -60, 60, -60, 60, -60 }, harshness, 0));
     }
 
     [Theory]
@@ -140,12 +158,8 @@ public class NightLogTests
     [InlineData("2026-11-29 03:00", 0)]
     public void ImprovementIsHowMuchLastNightBeatTheAverageBeforeIt(string lastNight, double minutes)
     {
-        var log = NightLog.Parse(new[]
-        {
-            "2026-11-26=2026-11-27 02:00,22:00,23:00,06:00",
-            "2026-11-27=2026-11-28 01:00,22:00,23:00,06:00",
-            "2026-11-28=" + lastNight + ",22:00,23:00,06:00",
-        });
+        var log = NightLog.Parse(Enumerable.Range(21, 7).Select(day => $"2026-11-{day}=2026-11-{day + 1} 01:30,22:00,23:00,06:00")
+            .Append("2026-11-28=" + lastNight + ",22:00,23:00,06:00"));
         Assert.Equal(minutes, log.Improvement(Night.AddDays(1)));
     }
 
@@ -164,7 +178,7 @@ public class NightLogTests
     [InlineData(-60, 120, 240)]
     public void ImprovementLengthensTheRampAboveTheFloor(double lateness, double improvement, double rampMinutes)
     {
-        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(new[] { lateness }, 50, improvement));
+        Assert.Equal(TimeSpan.FromMinutes(rampMinutes), NightLog.Ramp(Week(lateness), 50, improvement));
     }
 
     [Fact]

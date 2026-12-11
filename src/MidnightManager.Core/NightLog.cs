@@ -14,6 +14,7 @@ namespace MidnightManager.Core
     public sealed class NightLog
     {
         public const int MemoryNights = 30;
+        public const int TrustedNights = 7;
         public const int KeptNights = 90;
         /// <summary>An idle gap this long that starts inside the window is sleep, so later input is an early start to the day.</summary>
         public static readonly TimeSpan SleepGap = TimeSpan.FromHours(3);
@@ -139,7 +140,14 @@ namespace MidnightManager.Core
             var lastNight = tonight.Date.AddDays(-1);
             var before = Lateness(lastNight);
             if (before.Count == 0 || !nights.TryGetValue(lastNight, out var night)) return 0;
-            return Math.Max(0, before.Average() - LatenessOf(lastNight, night));
+            return Math.Max(0, HabitMean(before) - LatenessOf(lastNight, night));
+        }
+
+        // Dividing by at least a week pads with on-time nights, so one bad night with no history behind it is not a late habit.
+        public static double HabitMean(IEnumerable<double> minutes)
+        {
+            var list = minutes.ToList();
+            return list.Sum() / Math.Max(list.Count, TrustedNights);
         }
 
         // Past the grace a night counts its full lateness, not only the excess, so the grace rewards near-on-time nights only.
@@ -152,8 +160,7 @@ namespace MidnightManager.Core
         /// </summary>
         public static TimeSpan Ramp(IReadOnlyCollection<double> lateness, int harshness, double improvement)
         {
-            if (lateness.Count == 0) return NeutralRamp;
-            double habit = lateness.Select(Graced).Average(minutes => minutes > 0 ? minutes * 2 * harshness / 100.0 : minutes);
+            double habit = HabitMean(lateness.Select(Graced).Select(minutes => minutes > 0 ? minutes * 2 * harshness / 100.0 : minutes));
             var ramp = NeutralRamp - TimeSpan.FromMinutes(habit);
             if (ramp < ShortestRamp) ramp = ShortestRamp;
             ramp += TimeSpan.FromMinutes(improvement);
