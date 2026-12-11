@@ -15,7 +15,7 @@ Status: in development. There is no release yet.
 
 ## Install
 
-The app ships as an Inno Setup installer for Windows 10 and 11. It installs per user, needs no admin rights, and adds a Start Menu entry and an uninstaller. It uses .NET Framework 4.8, which Windows already includes.
+The app ships as an Inno Setup installer for Windows 10 and 11. It installs per user, needs no admin rights, and adds a Start Menu entry and an uninstaller. It uses .NET Framework 4.8, which Windows already includes. When you install over an earlier version, or again after an uninstall, setup offers "Use default settings". It resets every setting and keeps your bedtime history.
 
 ## Development
 

@@ -33,6 +33,12 @@ SolidCompression=yes
 [Tasks]
 ; Offered on a fresh install only. On an upgrade the app's own "Start with Windows" switch has the final word.
 Name: autostart; Description: "Start {#AppName} when Windows starts"; Check: not IsUpgrade
+; Offered whenever a settings file exists: the uninstaller keeps it, so a reinstall would otherwise bring the old settings back.
+Name: defaultsettings; Description: "Use default settings"; Flags: unchecked; Check: HasSettings
+
+[InstallDelete]
+; Must match the settings path in the app. The history (nights.txt) stays, because it is a record, not a setting.
+Type: files; Name: "{userappdata}\{#AppName}\settings.ini"; Tasks: defaultsettings
 
 [Files]
 Source: "{#BuildDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -56,6 +62,11 @@ begin
   Result := IsDotNetInstalled(net48, 0);
   if not Result then
     MsgBox('{#AppName} needs .NET Framework 4.8. Install the latest Windows updates, or get .NET Framework 4.8 from Microsoft, then run this setup again.', mbCriticalError, MB_OK);
+end;
+
+function HasSettings(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{userappdata}\{#AppName}\settings.ini'));
 end;
 
 function IsUpgrade(): Boolean;
