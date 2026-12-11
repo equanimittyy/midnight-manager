@@ -286,7 +286,7 @@ The installer is per user and needs no admin rights. It installs to `%LOCALAPPDA
 - The "Start Midnight Manager when Windows starts" task is selected by default. It writes the same `Run` value as the app's "Start with Windows" switch. Setup offers the task only on a fresh install, so an upgrade keeps the choice that the user made in the app.
 - The uninstaller always deletes the `Run` value, because the app's switch can write it even when the task was not selected.
 - `AppMutex` uses the app's mutex name. Setup and the uninstaller therefore ask the user to quit the running app before they replace or delete files. While nags are locked, the user must pause nags first, because "Quit" is disabled.
-- The "Use default settings" task is not selected by default. Setup offers it only when the settings file already exists, which is the case after an upgrade or after an uninstall, because the uninstaller keeps the file. The task deletes `settings.ini` before the app starts again, so the app starts with every default, as after "Reset all settings to default". It keeps the history, and the `Run` value stays as it is.
+- The "Use default settings" task is not selected by default, and setup offers it on every install. The uninstaller keeps the settings file, so without the task, an upgrade or a reinstall always brings the old settings back. The task deletes `settings.ini` before the app starts again, so the app starts with every default, as after "Reset all settings to default". It keeps the history, and the `Run` value stays as it is. On a first install, there is no file, so the task changes nothing.
 - The `AppId` GUID in the script must never change. Windows uses it to match upgrades and the uninstaller to this app.
 
 ## Build and test
