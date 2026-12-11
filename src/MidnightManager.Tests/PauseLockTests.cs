@@ -47,23 +47,22 @@ public class PauseLockTests
 
     [Theory]
     [InlineData(100, 0, 0)]
-    [InlineData(100, 3, 150)]
-    [InlineData(100, 30, 1500)]
-    [InlineData(2900, 8, 100)]
-    [InlineData(3100, 5, 0)]
-    public void PenaltyAddsFiftyWordsPerPauseUpToTheCap(int textWords, int pausedNights, int expected)
+    [InlineData(100, 240, 240)]
+    [InlineData(2900, 240, 100)]
+    [InlineData(3100, 240, 0)]
+    public void TheTextAndThePenaltyStopAtTheCap(int textWords, int skipped, int expected)
     {
-        Assert.Equal(expected, PauseLock.PenaltyCount(string.Join(" ", Enumerable.Repeat("word", textWords)), pausedNights));
+        Assert.Equal(expected, PauseLock.PenaltyCount(string.Join(" ", Enumerable.Repeat("word", textWords)), skipped));
     }
 
     [Fact]
     public void PenaltyHoldsOnlyTheRandomWords()
     {
-        Assert.Equal(2 * PauseLock.PenaltyPerPause, PauseLock.WordCount(PauseLock.Penalty("Go to bed.", 2, new Random(7))));
+        Assert.Equal(120, PauseLock.WordCount(PauseLock.Penalty("Go to bed.", 120, new Random(7))));
     }
 
     [Fact]
-    public void NoPauseMeansNoPenalty()
+    public void NothingSkippedMeansNoPenalty()
     {
         Assert.Equal("", PauseLock.Penalty("Go to bed.", 0, new Random(7)));
     }

@@ -1,68 +1,112 @@
+using System;
+using System.Linq;
 using MidnightManager.Core;
 using Xunit;
 
 public class CoverPenaltyTests
 {
+    static readonly DateTime Night = new DateTime(2026, 11, 28);
+    static readonly double[] NoNights = new double[0];
+    static readonly bool[] RelentlessCovers = { false, false, false, true };
+
+    static double[] Week(double lateness) => Enumerable.Repeat(lateness, 7).ToArray();
+
+    static NagScheduler ScheduleOfATwoHourHabit() => new NagScheduler { RampLength = TimeSpan.FromMinutes(30) };
+
     [Theory]
-    [InlineData(-60, 10)]
-    [InlineData(0, 10)]
-    [InlineData(30, 10)]
     [InlineData(31, 9)]
+    [InlineData(60, 8)]
     [InlineData(120, 6)]
     [InlineData(150, 5)]
     [InlineData(400, 5)]
-    public void HabitGivesTenToFiveFreeCovers(double meanLateness, int expected)
+    public void HabitGivesTenToFiveFreeCovers(double lateness, int expected)
     {
-        Assert.Equal(expected, CoverPenalty.FreeCovers(new[] { meanLateness }, 0));
+        Assert.Equal(expected, CoverPenalty.FreeCovers(Week(lateness), 0));
     }
 
     [Fact]
     public void NoHistoryGivesTenFreeCovers()
     {
-        Assert.Equal(10, CoverPenalty.FreeCovers(new double[0], 0));
+        Assert.Equal(10, CoverPenalty.FreeCovers(NoNights, 0));
     }
 
     [Fact]
     public void EachThreeOnTimeNightsAddAFreeCover()
     {
         Assert.Equal(12, CoverPenalty.FreeCovers(new[] { 10.0, -20, 30, 0, 25, 5 }, 0));
-        Assert.Equal(9, CoverPenalty.FreeCovers(new[] { 200.0, 200, 10, 10, 10 }, 0));
+        Assert.Equal(8, CoverPenalty.FreeCovers(new[] { 200.0, 200, 200, 200, 10, 10, 10 }, 0));
     }
 
     [Fact]
     public void ImprovementAddsAFreeCoverPerThirtyMinutesAboveTheFloor()
     {
-        Assert.Equal(7, CoverPenalty.FreeCovers(new[] { 300.0 }, 60));
+        Assert.Equal(7, CoverPenalty.FreeCovers(Week(300), 60));
+    }
+
+    [Fact]
+    public void FreeCoversCostNothing()
+    {
+        Assert.Equal(0, CoverPenalty.Count(10, NoNights, 0, 120, 3));
     }
 
     [Theory]
-    [InlineData(1, 0)]
-    [InlineData(6, 0)]
-    [InlineData(7, 120)]
-    [InlineData(8, 170)]
-    [InlineData(11, 320)]
-    public void FreeCoversThenTheHabitBaseAndFiftyMorePerCover(int cover, int expected)
+    [InlineData(60, 3, 6)]
+    [InlineData(120, 3, 12)]
+    [InlineData(180, 3, 18)]
+    [InlineData(120, 10, 40)]
+    public void APaidCoverBillsItsGapAtTheSpeedOfTheClock(double minutesLate, int gap, int expected)
     {
-        Assert.Equal(expected, CoverPenalty.Count(cover, new[] { 90.0, 150.0 }, 0));
+        Assert.Equal(expected, CoverPenalty.Count(11, NoNights, 0, minutesLate, gap));
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-30)]
+    public void SpeedIsAtLeastOneWordAMinute(double minutesLate)
+    {
+        Assert.Equal(3, CoverPenalty.Count(11, NoNights, 0, minutesLate, 3));
     }
 
     [Fact]
-    public void ImprovementLowersTheBase()
+    public void ALateHabitSetsTheStartingSpeedAndTheClockTakesOver()
     {
-        Assert.Equal(90, CoverPenalty.Count(8, new[] { 150.0 }, 60));
+        Assert.Equal(12, CoverPenalty.Count(7, Week(120), 0, 60, 3));
+        Assert.Equal(18, CoverPenalty.Count(7, Week(120), 0, 180, 3));
     }
 
     [Fact]
-    public void BaseIsAtLeastFiftyWords()
+    public void ImprovementLowersTheStartingSpeed()
     {
-        Assert.Equal(50, CoverPenalty.Count(11, new double[0], 0));
-        Assert.Equal(50, CoverPenalty.Count(11, new[] { -60.0, 20.0 }, 0));
-        Assert.Equal(50, CoverPenalty.Count(10, new[] { 60.0 }, 45));
+        Assert.Equal(9, CoverPenalty.Count(8, Week(150), 60, 30, 3));
     }
 
     [Fact]
     public void PenaltyStopsAtTheCap()
     {
-        Assert.Equal(PauseLock.MaxWords, CoverPenalty.Count(200, new[] { 300.0 }, 0));
+        Assert.Equal(PauseLock.MaxWords, CoverPenalty.Count(11, NoNights, 0, 480, 240));
+    }
+
+    [Fact]
+    public void APausePrepaysThePaidCoversUntilTheUsualBedtime()
+    {
+        Assert.Equal(20 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 6, Week(120), 0, Night.AddHours(22)));
+    }
+
+    [Fact]
+    public void APauseDoesNotPrepayTheFreeCoversLeft()
+    {
+        Assert.Equal(14 * 12, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 0, Week(120), 0, Night.AddHours(22)));
+    }
+
+    [Fact]
+    public void APauseAtTheUsualBedtimePrepaysNothing()
+    {
+        Assert.Equal(0, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), RelentlessCovers, 6, Week(120), 0, Night.AddHours(23)));
+    }
+
+    [Fact]
+    public void APausePrepaysNothingWhenNoTierShowsTheCover()
+    {
+        Assert.Equal(0, CoverPenalty.Prepay(ScheduleOfATwoHourHabit(), new bool[4], 6, Week(120), 0, Night.AddHours(22)));
     }
 }

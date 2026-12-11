@@ -693,7 +693,7 @@ namespace MidnightManager
         {
             // Nags can lock while the history window is open: auto-start ends the pause, or the nag window starts.
             if (NagsLocked) return false;
-            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and a pause adds no penalty words.", Text,
+            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and only the clock sets the penalty words.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             nights.Clear();
             SaveNights();
@@ -706,7 +706,7 @@ namespace MidnightManager
             var now = DateTime.Now;
             string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
                 + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
-            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, Penalty(nagger.NightOf(now)), NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
+            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, Penalty(now), NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
                 dialog.ShowDialog(this);
         }
 
@@ -715,7 +715,7 @@ namespace MidnightManager
             var tonight = nagger.NightOf(now);
             var lateness = nights.Lateness(tonight);
             nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness, nights.Improvement(tonight));
-            ShowPenalty(tonight);
+            ShowPenalty(now);
             if (lateness.Count == 0)
             {
                 habit.Text = "No nights recorded yet";
@@ -724,12 +724,22 @@ namespace MidnightManager
             habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
         }
 
-        void ShowPenalty(DateTime tonight) => (nagLockPenalty.Text, nagLockPenalty.ForeColor) = Penalty(tonight);
+        void ShowPenalty(DateTime now) => (nagLockPenalty.Text, nagLockPenalty.ForeColor) = Penalty(now);
 
-        (string Text, Color Color) Penalty(DateTime tonight)
+        (string Text, Color Color) Penalty(DateTime now)
         {
-            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), nights.PausedNights(tonight));
-            return ("Additional penalty to pause: " + words + (words == 1 ? " word" : " words"), words > 0 ? Theme.Amber : Theme.Muted);
+            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), SkippedCoverWords(now));
+            string when = nagger.IsActive(now) ? "now" : "at " + TimeWindow.Format(nagger.StartMinute);
+            return ("Additional penalty to pause " + when + ": " + words + (words == 1 ? " word" : " words"), words > 0 ? Theme.Amber : Theme.Muted);
+        }
+
+        /// <summary>Outside the nag window a pause is free, so there the price shown is that of a pause at tonight's start time.</summary>
+        int SkippedCoverWords(DateTime now)
+        {
+            var tonight = nagger.NightOf(now);
+            var from = nagger.IsActive(now) ? now : tonight.AddMinutes(nagger.StartMinute);
+            return CoverPenalty.Prepay(nagger, settings.NagFullScreens, tonight == coverNight ? coversTonight : 0, nights.Lateness(tonight),
+                nights.Improvement(tonight), from);
         }
 
         void Apply()
@@ -1011,7 +1021,7 @@ namespace MidnightManager
             if (settings.NagFullScreens[index])
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
                     Ink(settings.NagFullScreenTextColors[index], settings.NagFullScreenTextOpacities[index]), settings.NagFullScreenOpacities[index],
-                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index], scheduled ? NextCoverPenalty(now) : "");
+                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index], scheduled ? NextCoverPenalty(tier, now) : "");
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index]) FlashNagBanner(tier);
 
@@ -1021,11 +1031,12 @@ namespace MidnightManager
         }
 
         // In memory only: the privacy rule lets nights.txt hold only the last input and the pause mark.
-        string NextCoverPenalty(DateTime now)
+        string NextCoverPenalty(NagTier tier, DateTime now)
         {
             var night = nagger.NightOf(now);
             if (night != coverNight) (coverNight, coversTonight) = (night, 0);
-            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night), nights.Improvement(night)), random);
+            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night), nights.Improvement(night),
+                (now - nagger.IdealBedtime(now)).TotalMinutes, nagger.IntervalMinutes[(int)tier]), random);
         }
 
         void ShowCover(string title, string body, Color ink, int opacity, double x, double y, string penalty)
@@ -1363,10 +1374,10 @@ namespace MidnightManager
         {
             askingPause = true;
             string until = settings.NagAutoStart ? "until " + TimeWindow.Format(settings.NagAutoStartAt) : "until you resume them";
-            int paused = nights.PausedNights(nagger.NightOf(DateTime.Now));
             string text = PauseLock.TextOf(settings.NagLockText);
-            using (var dialog = new TypingDialog("Pause nags", "To pause nags " + until + ", type this text exactly.", text, PauseLock.Penalty(text, paused, random),
-                "Penalty for " + paused + (paused == 1 ? " paused night" : " paused nights") + ": type these words exactly."))
+            using (var dialog = new TypingDialog("Pause nags", "To pause nags " + until + ", type this text exactly.", text,
+                PauseLock.Penalty(text, SkippedCoverWords(DateTime.Now), random),
+                "Penalty for the full-screen nags this pause skips: type these words exactly."))
             {
                 bool earned = dialog.ShowDialog(Visible ? this : null) == DialogResult.OK;
                 askingPause = false;

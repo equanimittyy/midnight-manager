@@ -188,7 +188,6 @@ public class NightLogTests
         var lines = new[] { "2026-11-26=2026-11-26 23:10,22:00,23:00,06:00", "2026-11-27=2026-11-28 01:42,22:00,23:00,06:00,paused" };
         var log = NightLog.Parse(lines);
         Assert.Equal(lines, log.ToLines());
-        Assert.Equal(1, log.PausedNights(Night));
     }
 
     [Fact]
@@ -205,7 +204,7 @@ public class NightLogTests
         See(log, Evening(23));
         Assert.True(log.MarkPaused(Schedule(), Evening(23)));
         Assert.False(log.MarkPaused(Schedule(), Evening(23, 30)));
-        Assert.Equal(1, log.PausedNights(Night.AddDays(1)));
+        Assert.True(Assert.Single(log.History(Night.AddDays(1))).Paused);
     }
 
     [Fact]
@@ -216,19 +215,6 @@ public class NightLogTests
         log.MarkPaused(Schedule(), Evening(23));
         See(log, Evening(23, 40));
         Assert.Equal(new[] { "2026-11-28=2026-11-28 23:40,22:00,23:00,06:00,paused" }, log.ToLines());
-    }
-
-    [Fact]
-    public void OnlyPausedNightsInTheMonthBeforeTonightCount()
-    {
-        var log = NightLog.Parse(new[]
-        {
-            "2026-10-28=2026-10-28 23:00,22:00,23:00,06:00,paused",
-            "2026-10-29=2026-10-29 23:00,22:00,23:00,06:00,paused",
-            "2026-11-20=2026-11-20 23:00,22:00,23:00,06:00",
-            "2026-11-28=2026-11-28 23:00,22:00,23:00,06:00,paused",
-        });
-        Assert.Equal(1, log.PausedNights(Night));
     }
 
     [Fact]

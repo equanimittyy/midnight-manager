@@ -125,7 +125,7 @@ The Nag lock card on the Settings tab turns the lock on and off (off by default)
 - the start time, the ideal bedtime, and the stop time,
 - every control of the Auto-start and Nag lock cards,
 - "Reset all settings to default",
-- "Clear history", in the Ladder card's menu and in the history window, because it also clears the [pause penalty](#pause-penalty),
+- "Clear history", in the Ladder card's menu and in the history window, because it also clears the habit that sets the [penalty words](#full-screen-penalty),
 - "Quit" in the tray menu.
 
 The tier settings and the harshness stay free.
@@ -136,23 +136,40 @@ The pause itself is kept in memory only, so a restart of the app resumes nags. T
 
 #### Pause penalty
 
-A night counts as paused when nags were paused at some time inside that night's nag window (`NightLog.MarkPaused`). So a pause that ends before the window costs nothing later. A night counts once, however often the user pauses in it. The mark is stored with the night's bedtime in `nights.txt`, and "Clear history" removes it with the rest of the record.
+A pause prepays the full-screen covers that it skips (`CoverPenalty.Prepay`). The penalty is the number of words that the paid covers would cost from now until the usual bedtime, which is the ideal bedtime plus the habit lateness (see [Full-screen penalty](#full-screen-penalty)). So a pause is neither a cheaper way out of the covers nor a dearer one.
 
-Each paused night in the 30 nights before tonight adds 50 random penalty words (`PauseLock.Penalty`). The total of the lock text and the penalty stops at 3,000 words (`PauseLock.MaxWords`), and a custom text that is already longer gets no penalty. The lock dialog shows the penalty words only after the lock text matches. It then replaces the lock text with the penalty words, clears the typed text, and names the number of paused nights in its instruction. "Pause nags" is enabled only when the penalty words match too. Cancel ends the pause attempt, and the next attempt starts again from the lock text. The words are short common words, new for each pause attempt, so they cannot be learned by heart. Tonight does not count, so a second pause tonight costs the same as the first. The penalty applies only when a pause asks for the lock text.
+- The estimate steps through tonight's tiers from now, one interval at a time. Each nag of a tier that shows the "Full screen" cover counts as a cover. It is free while free covers are left, and the covers already shown tonight count. Otherwise it costs the words of the meter at that time. The estimate ignores the nag that a new tier sends at once.
+- A pause at or after the usual bedtime has no penalty. With a habit at or before the ideal bedtime, the default tiers give no penalty, because no default tier before the ideal bedtime shows the cover.
+- The total of the lock text and the penalty stops at 3,000 words (`PauseLock.MaxWords`), and a custom text that is already longer gets no penalty.
 
-The Nag lock card and the top of the history window show the number of penalty words, as "Additional penalty to pause: 150 words". The history window also shows "Paused" in the row of each paused night.
+With the default schedule and tiers, a pause at 9:00 PM costs the lock text plus about these words:
+
+| Habit lateness | Penalty |
+|---|---|
+| 1 h 30 min | 108 words |
+| 2 h | 276 words |
+| 3 h | 792 words |
+
+The lock dialog shows the penalty words only after the lock text matches. It then replaces the lock text with the penalty words, clears the typed text, and names the covers that the pause skips in its instruction. "Pause nags" is enabled only when the penalty words match too. Cancel ends the pause attempt, and the next attempt starts again from the lock text. The words are short common words, new for each pause attempt, so they cannot be learned by heart. The penalty applies only when a pause asks for the lock text.
+
+The Nag lock card and the top of the history window show the number of penalty words, as "Additional penalty to pause now: 276 words". Outside the nag window, a pause is free, so they show the penalty of a pause at the start time, as "Additional penalty to pause at 8:00 PM: 276 words".
+
+A night counts as paused when nags were paused at some time inside that night's nag window (`NightLog.MarkPaused`). The mark is stored with the night's bedtime in `nights.txt`, and "Clear history" removes it with the rest of the record. The history window shows "Paused" in the row of each paused night. The mark does not change the penalty: a paused night still counts in the habit, so a habit of late paused nights makes the next pauses cost more.
 
 ### Full-screen penalty
 
-The first "Full screen" nag covers of each night are free: they close with one click after 8 seconds, or by themselves 10 seconds later. After the free covers, the user must type random penalty words to close each cover (`CoverPenalty.Count`).
+The first "Full screen" nag covers of each night are free: they close with one click after 8 seconds, or by themselves 10 seconds later. After the free covers, the user must type random penalty words to close each cover (`CoverPenalty.Count`). A paid cover bills the minutes since the nag before it, as a taxi meter does: its words are the interval of the tier that shows it, in minutes, multiplied by the speed.
 
-| Cover of the night | Penalty words |
-|---|---|
-| Up to the number of free covers | None |
-| The first after the free covers | The base |
-| Each later cover | 50 more than the cover before |
+- **Speed.** The speed is 1 word per minute for each 30 minutes of lateness, and at least 1 word per minute. The lateness is the larger of the lateness now (the minutes past tonight's ideal bedtime) and the habit lateness (the mean lateness less the [improvement bonus](#habit)). So a late habit starts the meter at the speed of the usual bedtime, and after the usual bedtime, the clock makes it faster. A night earlier than usual makes the next night start slower.
 
-- **Mean lateness.** The free covers and the base use the mean lateness of the recorded nights in the 30 nights before tonight, after the [grace](#habit). These are the same nights that set the [ramp](#habit), but harshness does not change the mean. Tonight is not included, so the free covers and the base stay the same for the whole night.
+  | Lateness | Speed | A cover in the Relentless tier (every 3 min) |
+  |---|---|---|
+  | 1 h | 2 words per minute | 6 words |
+  | 2 h | 4 words per minute | 12 words |
+  | 3 h | 6 words per minute | 18 words |
+
+- **Interval.** A longer interval gives fewer covers that each cost more, so a night costs about the same whatever the interval. The time that the user takes to type the words is not billed, because the next nag waits a full gap after the words (see **No nag on top** below).
+- **Mean lateness.** The free covers and the speed use the mean lateness of the recorded nights in the 30 nights before tonight, after the [grace](#habit). These are the same nights that set the [ramp](#habit), but harshness does not change the mean. Tonight is not included, so the free covers and the habit lateness stay the same for the whole night.
 - **Free covers** (`CoverPenalty.FreeCovers`) are the sum of three parts:
 
   | Part | Free covers |
@@ -161,8 +178,8 @@ The first "Full screen" nag covers of each night are free: they close with one c
   | Improvement | 1 for each full 30 minutes of the [improvement bonus](#habit), added above the floor of 5, as for the ramp. |
   | On-time nights | 1 for each 3 on-time nights in the 30 nights before tonight. A night is on time when it is at most 30 minutes late, and an early night is on time too. |
 
-- **Base.** The base is the mean lateness less the improvement bonus, 1 word for each minute, and at least 50 words. So a habit of late nights makes the first paid cover cost more, and a night earlier than usual makes it cost less.
 - **Cap.** A cover costs at most 3,000 words, the same cap as the [pause penalty](#pause-penalty).
+- **A night.** With the default schedule and tiers, and typing at 40 words per minute, a night that ends at the usual bedtime costs about 120 words with a habit of 1 h 30 min late, 260 words with 2 h, and 720 words with 3 h.
 - **Night.** The count of covers starts again each night. The count is kept in memory only, because the app stores only input times and pause marks about the user's nights (see [Settings](#settings)). So a restart of the app also starts the count again.
 - **Typing.** After the button unlocks, it shows the number of words, for example "Type 120 words to close". A click opens `TypingDialog`, the same dialog as the pause lock, with the penalty words. When they match, the cover closes. Cancel or Esc goes back to the cover and drops the typed text. The words are the short common words of the pause penalty (`PauseLock.Words`), new for each cover.
 - **Holding.** The cover does not close by itself, and Alt+F4 does not close it. It closes without the words when nags stop: the user pauses nags, nagging turns off, or the stop time comes (`NagOverlay.Release`).

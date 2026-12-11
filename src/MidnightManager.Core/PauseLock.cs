@@ -9,7 +9,7 @@ namespace MidnightManager.Core
     /// </summary>
     public static class PauseLock
     {
-        public const int PenaltyPerPause = 50, MaxWords = 3000;
+        public const int MaxWords = 3000;
 
         // Short, common words, so the penalty costs typing time rather than spelling skill.
         static readonly string[] PenaltyWords =
@@ -50,10 +50,9 @@ namespace MidnightManager.Core
 
         public static int WordCount(string text) => Normalize(text).Split(' ').Count(word => word.Length > 0);
 
-        public static int PenaltyCount(string text, int pausedNights) =>
-            Math.Max(0, Math.Min(PenaltyPerPause * pausedNights, MaxWords - WordCount(text)));
+        public static int PenaltyCount(string text, int words) => Math.Max(0, Math.Min(words, MaxWords - WordCount(text)));
 
-        public static string Penalty(string text, int pausedNights, Random random) => Words(PenaltyCount(text, pausedNights), random);
+        public static string Penalty(string text, int words, Random random) => Words(PenaltyCount(text, words), random);
 
         /// <summary>The penalty words are random each time, so they cannot be learned by heart.</summary>
         public static string Words(int count, Random random) =>

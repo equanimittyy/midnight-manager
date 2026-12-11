@@ -5,13 +5,14 @@ using System.Linq;
 namespace MidnightManager.Core
 {
     /// <summary>
-    /// The penalty words that close the full-screen nag. The free covers keep the first full-screen nags of a night easy
-    /// to dismiss, and a habit of late nights leaves fewer of them and makes the paid ones cost more. Near-on-time nights
-    /// and a night earlier than usual earn free covers back, so a better habit pays off before the mean catches up.
+    /// The penalty words that close the full-screen nag. A paid cover bills its tier's interval at a speed that rises with the
+    /// clock, so a night costs about the same whatever the interval. A pause prepays the covers it skips, so it is neither a
+    /// cheaper way out of them nor a dearer one.
     /// </summary>
     public static class CoverPenalty
     {
         const int MostHabitCovers = 10, FewestHabitCovers = 5, MinutesPerCover = 30, OnTimeNightsPerCover = 3;
+        const double LateMinutesPerSpeedStep = 30;
 
         public static int FreeCovers(IReadOnlyCollection<double> lateness, double improvement) =>
             Math.Max(FewestHabitCovers, MostHabitCovers - (int)(Math.Max(0, Mean(lateness)) / MinutesPerCover))
@@ -19,16 +20,31 @@ namespace MidnightManager.Core
             + lateness.Count(minutes => NightLog.Graced(minutes) <= 0) / OnTimeNightsPerCover;
 
         /// <param name="cover">The number of this cover tonight, from 1.</param>
-        public static int Count(int cover, IReadOnlyCollection<double> lateness, double improvement)
+        public static int Count(int cover, IReadOnlyCollection<double> lateness, double improvement, double minutesLate, int gapMinutes)
         {
-            int free = FreeCovers(lateness, improvement);
-            return cover <= free ? 0
-                : Math.Min(PauseLock.MaxWords, Base(lateness, improvement) + PauseLock.PenaltyPerPause * (cover - free - 1));
+            if (cover <= FreeCovers(lateness, improvement)) return 0;
+            double speed = Math.Max(1, Math.Max(minutesLate, Habit(lateness, improvement)) / LateMinutesPerSpeedStep);
+            return Math.Min(PauseLock.MaxWords, (int)Math.Round(gapMinutes * speed));
         }
 
-        // A habit at or before the ideal bedtime still costs one pause step, so a paid cover never closes with one click.
-        static int Base(IReadOnlyCollection<double> lateness, double improvement) =>
-            Math.Max(PauseLock.PenaltyPerPause, (int)Math.Round(Mean(lateness) - improvement));
+        // An estimate: it steps by each tier's interval and skips the nag that a new tier sends at once.
+        public static int Prepay(NagScheduler schedule, IReadOnlyList<bool> fullScreens, int coversShown, IReadOnlyCollection<double> lateness,
+            double improvement, DateTime from)
+        {
+            var ideal = schedule.IdealBedtime(from);
+            var bedtime = ideal.AddMinutes(Habit(lateness, improvement));
+            int words = 0, cover = coversShown;
+            for (var time = from; time < bedtime && schedule.IsActive(time);)
+            {
+                var tier = NagLadder.TierAt(schedule.IntensityAt(time));
+                int gap = schedule.IntervalMinutes[(int)tier];
+                if (fullScreens[(int)tier]) words += Count(++cover, lateness, improvement, (time - ideal).TotalMinutes, gap);
+                time = time.AddMinutes(gap);
+            }
+            return words;
+        }
+
+        static double Habit(IReadOnlyCollection<double> lateness, double improvement) => Mean(lateness) - improvement;
 
         static double Mean(IReadOnlyCollection<double> lateness) => lateness.Count == 0 ? 0 : lateness.Average(NightLog.Graced);
     }

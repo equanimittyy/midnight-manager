@@ -103,9 +103,6 @@ namespace MidnightManager.Core
             return true;
         }
 
-        public int PausedNights(DateTime tonight) => nights
-            .Count(pair => pair.Value.Paused && pair.Key >= tonight.Date.AddDays(-MemoryNights) && pair.Key < tonight.Date);
-
         /// <summary>The lateness of each recorded night in the <see cref="MemoryNights"/> nights before tonight. Tonight is left out, so its ramp stays the same all night.</summary>
         public List<double> Lateness(DateTime tonight) => nights
             .Where(pair => pair.Key >= tonight.Date.AddDays(-MemoryNights) && pair.Key < tonight.Date)
