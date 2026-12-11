@@ -58,7 +58,6 @@ public class CoverPenaltyTests
     [Theory]
     [InlineData(60, 3, 6)]
     [InlineData(120, 3, 12)]
-    [InlineData(180, 3, 18)]
     [InlineData(120, 10, 40)]
     public void APaidCoverBillsItsGapAtTheSpeedOfTheClock(double minutesLate, int gap, int expected)
     {
@@ -73,11 +72,19 @@ public class CoverPenaltyTests
         Assert.Equal(3, CoverPenalty.Count(11, NoNights, 0, minutesLate, 3));
     }
 
+    [Theory]
+    [InlineData(180)]
+    [InlineData(300)]
+    public void SpeedStopsAtFourWordsAMinute(double minutesLate)
+    {
+        Assert.Equal(12, CoverPenalty.Count(11, NoNights, 0, minutesLate, 3));
+    }
+
     [Fact]
     public void ALateHabitSetsTheStartingSpeedAndTheClockTakesOver()
     {
-        Assert.Equal(12, CoverPenalty.Count(7, Week(120), 0, 60, 3));
-        Assert.Equal(18, CoverPenalty.Count(7, Week(120), 0, 180, 3));
+        Assert.Equal(6, CoverPenalty.Count(9, Week(60), 0, 30, 3));
+        Assert.Equal(9, CoverPenalty.Count(9, Week(60), 0, 90, 3));
     }
 
     [Fact]
@@ -89,7 +96,7 @@ public class CoverPenaltyTests
     [Fact]
     public void PenaltyStopsAtTheCap()
     {
-        Assert.Equal(PauseLock.MaxWords, CoverPenalty.Count(11, NoNights, 0, 480, 240));
+        Assert.Equal(PauseLock.MaxWords, CoverPenalty.Count(11, NoNights, 0, 480, 1000));
     }
 
     [Fact]

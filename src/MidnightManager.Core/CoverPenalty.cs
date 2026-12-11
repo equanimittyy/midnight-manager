@@ -12,7 +12,7 @@ namespace MidnightManager.Core
     public static class CoverPenalty
     {
         const int MostHabitCovers = 10, FewestHabitCovers = 5, MinutesPerCover = 30, OnTimeNightsPerCover = 3;
-        const double LateMinutesPerSpeedStep = 30;
+        const double LateMinutesPerSpeedStep = 30, MostWordsPerMinute = 4;
 
         public static int FreeCovers(IReadOnlyCollection<double> lateness, double improvement) =>
             Math.Max(FewestHabitCovers, MostHabitCovers - (int)(Math.Max(0, Mean(lateness)) / MinutesPerCover))
@@ -23,7 +23,8 @@ namespace MidnightManager.Core
         public static int Count(int cover, IReadOnlyCollection<double> lateness, double improvement, double minutesLate, int gapMinutes)
         {
             if (cover <= FreeCovers(lateness, improvement)) return 0;
-            double speed = Math.Max(1, Math.Max(minutesLate, Habit(lateness, improvement)) / LateMinutesPerSpeedStep);
+            // The cap keeps a night's words in step with its length: without it they grow with the square of the lateness.
+            double speed = Math.Min(MostWordsPerMinute, Math.Max(1, Math.Max(minutesLate, Habit(lateness, improvement)) / LateMinutesPerSpeedStep));
             return Math.Min(PauseLock.MaxWords, (int)Math.Round(gapMinutes * speed));
         }
 
