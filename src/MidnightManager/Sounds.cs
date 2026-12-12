@@ -22,7 +22,7 @@ namespace MidnightManager
         // A file that is gone or no longer plays falls back to this sound, so the alert is never silent.
         const int Fallback = 2;
         // An alert has no stop button, so a long file such as a song is cut short.
-        static readonly TimeSpan FileLimit = TimeSpan.FromSeconds(10);
+        static readonly TimeSpan FileLimit = TimeSpan.FromMinutes(1);
         const string PlayAlias = "MidnightManagerSound", ProbeAlias = "MidnightManagerProbe";
 
         static readonly SoundPlayer Player = new SoundPlayer();

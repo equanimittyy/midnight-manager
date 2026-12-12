@@ -243,7 +243,7 @@ The user's own files are one shared list, so a file added in one sound choice sh
 | Source | SFX Kit WAV files, embedded in the `.exe` | Any file that Windows can play, such as MP3, WAV, or WMA. The app stores its path and does not copy it. |
 | Player | `SoundPlayer` | MCI (`mciSendString`), because `SoundPlayer` plays only PCM WAV |
 | Loudness | Normalized, so one volume setting sounds alike for all six | As recorded |
-| Length | Full length | At most 10 seconds, because an alert has no stop button |
+| Length | Full length | At most 1 minute, because an alert has no stop button |
 
 If the file is gone or Windows can no longer play it, the app plays the built-in Alert sound instead, so an alert never goes silent.
 
