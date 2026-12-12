@@ -13,8 +13,8 @@ namespace MidnightManager
         static readonly string DataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Midnight Manager");
         static readonly string SettingsPath = Path.Combine(DataFolder, "settings.ini");
         static readonly string NightsPath = Path.Combine(DataFolder, "nights.txt");
-        // A nag siren must not go off over a sleeping user who left the PC on.
-        static readonly TimeSpan AwayAfter = TimeSpan.FromMinutes(10);
+        // A nag held back here shows at the next input, so a short window only delays it.
+        static readonly TimeSpan InUseWithin = TimeSpan.FromSeconds(10);
         static readonly TimeSpan MicRetry = TimeSpan.FromSeconds(10);
         static readonly TimeSpan AlertGlow = TimeSpan.FromSeconds(4);
         static readonly TimeSpan FlatLimit = TimeSpan.FromSeconds(3);
@@ -813,7 +813,7 @@ namespace MidnightManager
             }
             UpdateHabit(now);
             if (CoverHolding && !NagActive(now)) overlay.Release();
-            if (NagActive(now) && !desktop.Hidden && !CoverHolding)
+            if (NagActive(now) && !desktop.Hidden && !CoverHolding && UserIdle.Duration < InUseWithin)
             {
                 var tier = nagger.Poll(now);
                 if (tier != null) Nag(tier.Value, now, scheduled: true);
@@ -1026,7 +1026,7 @@ namespace MidnightManager
             if (settings.NagBanners[index]) FlashNagBanner(tier);
 
             int sound = settings.NagSounds[index];
-            if (sound != Settings.NoSound && UserIdle.Duration < AwayAfter)
+            if (sound != Settings.NoSound)
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
@@ -1198,7 +1198,6 @@ namespace MidnightManager
             Apply();
         }
 
-        /// <summary>The text colour with its opacity as the alpha.</summary>
         internal static Color Ink(string hex, int opacity) => Theme.WithAlpha(ColorTranslator.FromHtml(hex), opacity * 255 / 100);
 
         internal static string OrBuiltIn(string custom, string builtIn) =>
