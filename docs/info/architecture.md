@@ -197,10 +197,12 @@ The "Alert" dropdown offers two covers. Both fill the screen under the mouse poi
 | Class | `SoftCover` | `NagOverlay` |
 | Look | A navy tint, with the text near the top by default | Navy, with the text and the "Close" button in the centre by default |
 | Opacity | 20 % by default, from 0 % to 100 % | 95 % by default, from 1 % to 100 % |
-| Mouse and keyboard | Never takes focus, and every click goes through to the window below | Takes focus and blocks the mouse, and the dismiss button unlocks after 8 seconds |
+| Mouse and keyboard | Never takes focus, and every click goes through to the window below | Takes focus, blocks the mouse and the keys that switch apps, and the dismiss button unlocks after 8 seconds |
 | How it ends | By itself, after 8 seconds and a fade | When the user clicks "Close", or by itself 10 seconds after the button unlocks. A nag cover with [penalty words](#full-screen-penalty) ends only when the user types them or nags stop. |
 
 Both covers show while a full-screen app, such as a game or a full-screen video, is in front. The "Full screen" cover also takes focus from that app, because an exclusive full-screen game stays above every window until it loses focus. So the cover drops such a game to the desktop.
+
+While the "Full screen" cover shows, `TaskSwitchGuard` swallows the keys that switch to another app: Alt+Tab, Alt+Esc, Ctrl+Esc, and the Windows keys. Without it, Alt+Tab would bring back an exclusive full-screen game, which then stays above the cover. The guard is a low-level keyboard hook, which sees every key of the session. So it is installed only while the cover shows, it reads only the key code, and it stores nothing. Ctrl+Alt+Del still works, because Windows never passes it to a hook. A preview in the [alert editor](#alert-editor) has no guard.
 
 Windows does not give focus to a background app. So for the switch, `NagOverlay` attaches its thread to the input queue of the window in front (`AttachThreadInput`).
 

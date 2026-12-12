@@ -26,6 +26,7 @@ namespace MidnightManager
         readonly bool editing;
         string title = "", message = "", penalty = "";
         TypingDialog typing;
+        TaskSwitchGuard guard;
         Color ink;
         double x, y;
         Rectangle block, titleArea, messageArea;
@@ -79,6 +80,7 @@ namespace MidnightManager
             countdown.Start();
             Show();
             TakeFocus();
+            if (guard == null) guard = new TaskSwitchGuard();
         }
 
         // Windows refuses focus to a background app, but not to a thread that shares the input queue of the window in front.
@@ -181,6 +183,7 @@ namespace MidnightManager
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             countdown.Stop();
+            guard?.Dispose();
             base.OnFormClosed(e);
         }
 
