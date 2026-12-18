@@ -53,6 +53,8 @@ namespace MidnightManager.Core
 
         public static int WordCount(string text) => Normalize(text).Split(' ').Count(word => word.Length > 0);
 
+        public static string WordsText(int count) => count + (count == 1 ? " word" : " words");
+
         public static int PenaltyCount(string text, int words) => Math.Max(0, Math.Min(words, MaxWords - WordCount(text)));
 
         public static string Penalty(string text, int words, Random random) => Words(PenaltyCount(text, words), random);

@@ -730,7 +730,7 @@ namespace MidnightManager
         {
             int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), SkippedCoverWords(now));
             string when = nagger.IsActive(now) ? "now" : "at " + TimeWindow.Format(nagger.StartMinute);
-            return ("Additional penalty to pause " + when + ": " + words + (words == 1 ? " word" : " words"), words > 0 ? Theme.Amber : Theme.Muted);
+            return ("Additional penalty to pause " + when + ": " + PauseLock.WordsText(words), words > 0 ? Theme.Amber : Theme.Muted);
         }
 
         /// <summary>Outside the nag window a pause is free, so there the price shown is that of a pause at tonight's start time.</summary>
@@ -1384,7 +1384,7 @@ namespace MidnightManager
             }
         }
 
-        void ShowLockWords() => nagLockWords.Text = PauseLock.WordCount(PauseLock.TextOf(settings.NagLockText)) + " words";
+        void ShowLockWords() => nagLockWords.Text = PauseLock.WordsText(PauseLock.WordCount(PauseLock.TextOf(settings.NagLockText)));
 
         public void ShowWindow()
         {

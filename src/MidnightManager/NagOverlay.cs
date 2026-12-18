@@ -146,7 +146,7 @@ namespace MidnightManager
             }
             secondsLeft--;
             dismiss.Enabled = secondsLeft == 0;
-            dismiss.Text = secondsLeft > 0 ? "Wait " + secondsLeft + " s" : Holding ? "Type " + PauseLock.WordCount(penalty) + " words to close" : "Close";
+            dismiss.Text = secondsLeft > 0 ? "Wait " + secondsLeft + " s" : Holding ? "Type " + PauseLock.WordsText(PauseLock.WordCount(penalty)) + " to close" : "Close";
         }
 
         void Dismiss()

@@ -121,7 +121,7 @@ namespace MidnightManager
             shown.Invalidate();
 
             progress.ForeColor = typo ? Theme.Red : Theme.Muted;
-            progress.Text = PauseLock.MatchedWords(target, typed.Text) + " of " + PauseLock.WordCount(target) + " words";
+            progress.Text = PauseLock.MatchedWords(target, typed.Text) + " of " + PauseLock.WordsText(PauseLock.WordCount(target));
             confirm.Enabled = PauseLock.Matches(target, typed.Text);
         }
 

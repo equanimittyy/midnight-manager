@@ -74,6 +74,15 @@ public class PauseLockTests
         Assert.Equal(120, PauseLock.WordCount(PauseLock.Penalty("Go to bed.", 120, new Random(7))));
     }
 
+    [Theory]
+    [InlineData(0, "0 words")]
+    [InlineData(1, "1 word")]
+    [InlineData(2, "2 words")]
+    public void OneWordIsSingular(int count, string expected)
+    {
+        Assert.Equal(expected, PauseLock.WordsText(count));
+    }
+
     [Fact]
     public void NothingSkippedMeansNoPenalty()
     {
