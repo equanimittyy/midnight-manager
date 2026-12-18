@@ -46,6 +46,9 @@ namespace MidnightManager.Core
             return index;
         }
 
+        public static int MatchedWords(string target, string typed) =>
+            Normalize(target).Split(' ').Zip(Normalize(typed).Split(' '), (want, got) => want == got).TakeWhile(same => same).Count();
+
         public static bool Matches(string target, string typed) => Normalize(target) == Normalize(typed);
 
         public static int WordCount(string text) => Normalize(text).Split(' ').Count(word => word.Length > 0);

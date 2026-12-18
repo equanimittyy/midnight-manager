@@ -32,6 +32,19 @@ public class PauseLockTests
     }
 
     [Theory]
+    [InlineData("", 0)]
+    [InlineData("Go", 1)]
+    [InlineData("Go t", 1)]
+    [InlineData("Go  to ", 2)]
+    [InlineData("Go tx bed", 1)]
+    [InlineData("Go to bed now", 3)]
+    [InlineData("Go to bed now. Extra", 4)]
+    public void MatchedWordsCountsOnlyWholeWords(string typed, int expected)
+    {
+        Assert.Equal(expected, PauseLock.MatchedWords("Go to bed now.", typed));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("  \n ")]
     public void EmptyTextMeansTheBuiltInText(string custom)
