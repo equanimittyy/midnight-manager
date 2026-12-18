@@ -6,7 +6,7 @@ Version 1.4.0 turns the bedtime nags into a companion: a sleepy pixel-art cat th
 
 | Topic | Decision |
 |---|---|
-| Character | An original sleepy black cat in pixel art, with gold eyes, a light outline, and a blue nightcap. Its default name is Dozy, and the user can rename it. |
+| Character | An original sleepy black cat in flat, blocky pixel art, 16 by 16 pixels, with gold eyes, a light outline, and a blue nightcap between its ears. Its default name is Dozy, and the user can rename it. |
 | Tone | The cat is there to entertain, and the humour is in what it does, never in what it says. Written jokes make the cat read as a brand mascot, so the cat makes only cat sounds, and the speech bubble states plain facts about the user's night (see [Words](#words)). Late nags get bolder, not meaner: the cat gets bigger, louder, and more in the way, and the covers add friction. |
 | Fit | The cat replaces the banner and the Windows notification in the nag tiers. The sound and the two full-screen covers stay. Quiet hours keep their banner and notification. |
 | Data | Mood, rewards, and unlocks come only from the existing 90-night history. The app stores no new data about the user's nights. An unlock lapses when the nights that earned it leave the history. |
@@ -107,9 +107,9 @@ Unlocks are nightcap colours, a star pom, a moon blanket, slippers, and sleeping
 
 ## Sprites
 
-Each frame is a grid of palette letters in C# (`CatSprites`), 24 by 24 pixels. The low resolution keeps the shapes chunky and the faces loud. The app adds the 1 px outline at load time, so the grids hold only fills, and whiskers have no outline. It scales the frames by a whole number with nearest-neighbour sampling, so the pixels stay sharp: 3 times on the desktop and 5 times on the Companion page, at 100 % display scale. The cat is a layered window with per-pixel alpha, as `SoftCover` is, and the speech bubble is drawn into the same window.
+Each frame is a grid of palette letters in C# (`CatSprites`), 16 by 16 pixels. The style is flat and blocky, in the spirit of the Claude Code mascot: one fill colour for the body with no shading, square eyes, four stubby legs, and whiskers that stick out of the sides. The app adds the 1 px outline at load time, so the grids hold only fills, and whiskers have no outline. It scales the frames by a whole number with nearest-neighbour sampling, so the pixels stay sharp: 4 times on the desktop and 8 times on the Companion page, at 100 % display scale. The cat is a layered window with per-pixel alpha, as `SoftCover` is, and the speech bubble is drawn into the same window.
 
-The frames are: sit with 9 faces (awake, sleepy, eyes closed, yawn, happy, tongue out, side glance, scream, wide-eyed stare), sleep with 2 breaths, walk with 4 steps, run with 2 frames, and eat with 2 frames (the head down at the bowl). The props are a mug, a box, a bowl, and the BED sign. Mood and unlocks add small overlays (eye bags, cap colours, the star pom, the blanket) on the same grid. No image files ship, so no licence applies.
+The frames are: sit with 9 faces (awake, sleepy, eyes closed, yawn, happy, tongue out, side glance, scream, wide-eyed stare), a loaf, sleep with 2 breaths, a front-facing waddle with 2 steps for walking and running, and eat with 2 frames (the head down at the bowl). The props are a mug, a box, a bowl, and the BED sign. Mood and unlocks add small overlays (eye bags, cap colours, the star pom, the blanket) on the same grid. No image files ship, so no licence applies.
 
 ## The new look
 
