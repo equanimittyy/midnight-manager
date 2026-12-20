@@ -1451,6 +1451,8 @@ namespace MidnightManager
             if (e.CloseReason == CloseReason.TaskManagerClosing && NagsLocked)
             {
                 e.Cancel = true;
+                tray.ShowBalloonTip(4000, "Midnight Manager is still running",
+                    "Nags are locked, so it refused to close. Pause nags first, then quit from the tray icon.", ToolTipIcon.Warning);
                 return;
             }
             if (!exiting && e.CloseReason == CloseReason.UserClosing)
