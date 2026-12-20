@@ -57,6 +57,8 @@ namespace MidnightManager.Core
             ? "Bedtime in " + Duration((int)Math.Ceiling(untilBedtime.TotalMinutes))
             : Duration((int)Math.Floor(-untilBedtime.TotalMinutes)) + " past bedtime";
 
+        public static string SleepText(TimeSpan untilSleep) => "Sleep in " + Duration((int)Math.Ceiling(untilSleep.TotalMinutes));
+
         static string Duration(int minutes) =>
             minutes < 60 ? minutes + " min" : minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min");
     }

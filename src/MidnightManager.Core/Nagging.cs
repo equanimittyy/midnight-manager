@@ -80,16 +80,6 @@ namespace MidnightManager.Core
             return tier;
         }
 
-        /// <summary>
-        /// Without this, a gap or a tier start that passed while a cover held the screen would make the next nag due at
-        /// once, and the covers would chain.
-        /// </summary>
-        public void RestartGap(DateTime now)
-        {
-            lastNag = now;
-            lastTier = NagLadder.TierAt(IntensityAt(now));
-        }
-
         TimeSpan Gap(NagTier tier) => TimeSpan.FromMinutes(IntervalMinutes[(int)tier]);
 
         /// <summary>When the next nag is due, or null when none was sent tonight.</summary>

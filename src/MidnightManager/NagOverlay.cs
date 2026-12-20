@@ -1,17 +1,14 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MidnightManager.Core;
 
 namespace MidnightManager
 {
     /// <summary>
-    /// A dark cover over the whole screen, above every window, that cannot be dismissed for a few seconds. A free cover
-    /// then ends with one click, or by itself, so it never locks out a user who is asleep or away. A cover with penalty
-    /// words ends only when the user types them, or when <see cref="Release"/> lets it go because nags stopped. It takes
-    /// focus from the app in front, because an exclusive full-screen game stays above every window until it loses focus.
+    /// A dark cover over the whole screen, above every window, that cannot be dismissed for a few seconds. It then ends
+    /// with one click, or by itself, so it never locks out a user who is asleep or away. It takes focus from the app in front.
     /// </summary>
     sealed class NagOverlay : Form
     {
@@ -24,8 +21,7 @@ namespace MidnightManager
         readonly FlatButton dismiss = new FlatButton { Primary = true, Font = Theme.Bold(11f) };
         readonly Timer countdown = new Timer { Interval = 1000 };
         readonly bool editing;
-        string title = "", message = "", penalty = "";
-        TypingDialog typing;
+        string title = "", message = "";
         TaskSwitchGuard guard;
         Color ink;
         double x, y;
@@ -33,9 +29,6 @@ namespace MidnightManager
         int secondsLeft, openSecondsLeft;
 
         public event Action<double, double> Moved;
-        public event Action Typed;
-
-        public bool Holding => penalty.Length > 0;
 
         public NagOverlay(bool editing = false)
         {
@@ -47,7 +40,7 @@ namespace MidnightManager
             DoubleBuffered = true;
             BackColor = Theme.Background;
             Controls.Add(dismiss);
-            dismiss.Click += (s, e) => { if (secondsLeft == 0) Dismiss(); };
+            dismiss.Click += (s, e) => { if (secondsLeft == 0) Close(); };
             countdown.Tick += (s, e) => Count();
             if (editing)
                 new PreviewDrag(this, () => RectangleToScreen(block), () => Bounds, (x, y) =>
@@ -70,26 +63,16 @@ namespace MidnightManager
             }
         }
 
-        public void Present(string headline, string body, Color ink, int opacity, double x, double y, string penalty)
+        public void Present(string headline, string body, Color ink, int opacity, double x, double y)
         {
-            this.penalty = penalty;
             Fill(Screen.FromPoint(Cursor.Position), headline, body, ink, opacity, x, y);
             secondsLeft = LockSeconds + 1;
             openSecondsLeft = OpenSeconds;
             Count();
             countdown.Start();
             Show();
-            TakeFocus();
+            Foreground.Take(this);
             if (guard == null) guard = new TaskSwitchGuard();
-        }
-
-        // Windows refuses focus to a background app, but not to a thread that shares the input queue of the window in front.
-        void TakeFocus()
-        {
-            uint own = GetCurrentThreadId(), front = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
-            bool attached = AttachThreadInput(own, front, true);
-            Activate();
-            if (attached) AttachThreadInput(own, front, false);
         }
 
         /// <summary>The button stays locked, so the preview shows the cover as it first appears, and a disabled button lets the drag through.</summary>
@@ -141,42 +124,17 @@ namespace MidnightManager
         {
             if (secondsLeft == 0)
             {
-                if (!Holding && --openSecondsLeft == 0) Close();
+                if (--openSecondsLeft == 0) Close();
                 return;
             }
             secondsLeft--;
             dismiss.Enabled = secondsLeft == 0;
-            dismiss.Text = secondsLeft > 0 ? "Wait " + secondsLeft + " s" : Holding ? "Type " + PauseLock.WordsText(PauseLock.WordCount(penalty)) + " to close" : "Close";
-        }
-
-        void Dismiss()
-        {
-            if (Holding)
-            {
-                using (typing = new TypingDialog("Close nag", "To close this nag, type these words exactly.", penalty))
-                    if (typing.ShowDialog(this) == DialogResult.OK)
-                    {
-                        penalty = "";
-                        Typed?.Invoke();
-                    }
-                typing = null;
-                if (Holding) return;
-            }
-            Close();
-        }
-
-        public void Release()
-        {
-            penalty = "";
-            secondsLeft = 0;
-            // End the dialog first, so the cover never closes under its own modal loop.
-            if (typing != null) typing.DialogResult = DialogResult.Cancel;
-            else Close();
+            dismiss.Text = secondsLeft > 0 ? "Wait " + secondsLeft + " s" : "Close";
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing && (secondsLeft > 0 || Holding)) e.Cancel = true;
+            if (e.CloseReason == CloseReason.UserClosing && secondsLeft > 0) e.Cancel = true;
             base.OnFormClosing(e);
         }
 
@@ -186,10 +144,5 @@ namespace MidnightManager
             guard?.Dispose();
             base.OnFormClosed(e);
         }
-
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
-        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint thread, uint targetThread, bool attach);
-        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     }
 }

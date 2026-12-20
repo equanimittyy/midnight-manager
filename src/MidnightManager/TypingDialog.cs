@@ -7,9 +7,9 @@ using MidnightManager.Core;
 namespace MidnightManager
 {
     /// <summary>
-    /// Asks the user to type a text exactly: the lock text before nags pause, or the penalty words before the full-screen
-    /// nag closes. The part typed correctly turns green and the first typo turns red, and typing stops until the typo is
-    /// deleted, so a long text stays possible to finish. Paste is off, so the text must be typed.
+    /// Asks the user to type the lock text exactly before nags pause. The part typed correctly turns green and the first
+    /// typo turns red, and typing stops until the typo is deleted, so a long text stays possible to finish. Paste is off,
+    /// so the text must be typed.
     /// </summary>
     sealed class TypingDialog : Form
     {
@@ -21,20 +21,16 @@ namespace MidnightManager
         [DllImport("user32.dll")]
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref Point lParam);
 
-        readonly string penaltyInstruction;
-        readonly Label instruction;
+        readonly string target;
         readonly RichTextBox shown;
         readonly TextBox typed;
         readonly Label progress;
         readonly FlatButton confirm;
-        string target, penalty;
         bool typo;
 
-        public TypingDialog(string action, string instruction, string text, string penalty = "", string penaltyInstruction = "")
+        public TypingDialog(string action, string instruction, string text)
         {
             target = PauseLock.Normalize(text);
-            this.penalty = penalty;
-            this.penaltyInstruction = penaltyInstruction;
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -49,8 +45,7 @@ namespace MidnightManager
             TopMost = true;
             KeyPreview = true;
 
-            this.instruction = new Label { Text = instruction, Bounds = new Rectangle(18, 16, 484, 20) };
-            Controls.Add(this.instruction);
+            Controls.Add(new Label { Text = instruction, Bounds = new Rectangle(18, 16, 484, 20) });
 
             var frame = new Panel { BackColor = Theme.Field, Padding = new Padding(8), Bounds = new Rectangle(18, 44, 484, 150) };
             shown = new RichTextBox
@@ -90,16 +85,6 @@ namespace MidnightManager
 
         void Check()
         {
-            if (penalty.Length > 0 && PauseLock.Matches(target, typed.Text))
-            {
-                (target, penalty) = (penalty, "");
-                instruction.Text = penaltyInstruction;
-                shown.Text = target;
-                // Clear raises TextChanged, which checks the typed text against the penalty.
-                typed.Clear();
-                return;
-            }
-
             int matched = PauseLock.Matched(target, typed.Text);
             typo = matched < PauseLock.Normalize(typed.Text).Length;
 

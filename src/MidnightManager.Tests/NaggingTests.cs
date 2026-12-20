@@ -120,17 +120,6 @@ public class NaggingTests
     }
 
     [Fact]
-    public void RestartedGapWaitsAFullIntervalOfTheTierAtTheRestart()
-    {
-        var scheduler = Scheduler();
-        Assert.Equal(NagTier.Harsh, scheduler.Poll(At(0, 50)));
-        scheduler.RestartGap(At(1, 10));
-        Assert.Null(scheduler.Poll(At(1, 11)));
-        Assert.Equal(At(1, 13), scheduler.NextNag);
-        Assert.Equal(NagTier.Relentless, scheduler.Poll(At(1, 13)));
-    }
-
-    [Fact]
     public void LeavingTheWindowStartsTheNextNightFresh()
     {
         var scheduler = Scheduler();
@@ -185,5 +174,13 @@ public class NaggingTests
     public void CounterCountsDownToTheIdealBedtimeThenUp(double minutesLeft, string expected)
     {
         Assert.Equal(expected, NagMessages.CounterText(TimeSpan.FromMinutes(minutesLeft)));
+    }
+
+    [Theory]
+    [InlineData(30, "Sleep in 30 min")]
+    [InlineData(0.5, "Sleep in 1 min")]
+    public void SleepLineCountsDownTheExtraTimeRoundingUp(double minutesLeft, string expected)
+    {
+        Assert.Equal(expected, NagMessages.SleepText(TimeSpan.FromMinutes(minutesLeft)));
     }
 }

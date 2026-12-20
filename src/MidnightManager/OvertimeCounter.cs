@@ -7,7 +7,7 @@ using MidnightManager.Core;
 namespace MidnightManager
 {
     /// <summary>
-    /// A line of text on the screen under the mouse pointer, above every window, for the whole nag window. It never
+    /// One or two lines of text on the screen under the mouse pointer, above every window, for the whole nag window. It never
     /// takes focus and lets every click through, so it can stay on screen all night. The text has a dark outline,
     /// because there is no background behind it and a light window would hide light text.
     /// </summary>
@@ -18,6 +18,7 @@ namespace MidnightManager
         static readonly Color Key = Color.FromArgb(1, 2, 3);
         static readonly float FontPixels = 12 * 96 / 72f * Theme.Scale, Edge = FontPixels * 0.2f;
         static readonly int Pad = (int)Math.Ceiling(Edge);
+        static readonly StringFormat Lines = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center };
 
         readonly bool editing;
         string text = "";
@@ -71,7 +72,7 @@ namespace MidnightManager
                 path.Dispose();
                 path = new GraphicsPath();
                 using (var family = new FontFamily("Segoe UI Semibold"))
-                    path.AddString(text, family, (int)FontStyle.Regular, FontPixels, PointF.Empty, StringFormat.GenericTypographic);
+                    path.AddString(text, family, (int)FontStyle.Regular, FontPixels, PointF.Empty, Lines);
                 Invalidate();
             }
             if (color != this.color)

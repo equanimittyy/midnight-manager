@@ -13,7 +13,7 @@ namespace MidnightManager
         const int RowHeight = 30;
         readonly Panel list;
 
-        public HistoryDialog(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> nights, string summary, (string Text, Color Color) penalty,
+        public HistoryDialog(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> nights, string summary,
             Func<IWin32Window, bool> clear)
         {
             SuspendLayout();
@@ -30,20 +30,19 @@ namespace MidnightManager
             KeyPreview = true;
 
             Controls.Add(new Label { Text = summary, Bounds = new Rectangle(18, 16, 564, 20) });
-            Controls.Add(new Label { Text = penalty.Text, ForeColor = penalty.Color, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 564, 18) });
             Controls.Add(new Label
             {
                 Text = "Dimmed nights are too old to count.",
-                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 62, 564, 18),
+                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 564, 18),
             });
 
-            list = new Panel { AutoScroll = true, Bounds = new Rectangle(12, 110, 576, 360) };
+            list = new Panel { AutoScroll = true, Bounds = new Rectangle(12, 88, 576, 360) };
             int width = list.Width - SystemInformation.VerticalScrollBarWidth;
             int center = list.Left + NightRow.BarCenter(width);
             Controls.Add(new Label
             {
                 Text = "IDEAL BEDTIME", Font = Theme.Bold(7.5f), ForeColor = Theme.Dim, TextAlign = ContentAlignment.BottomCenter,
-                Bounds = new Rectangle(center - 60, 88, 120, 18),
+                Bounds = new Rectangle(center - 60, 66, 120, 18),
             });
             for (int i = 0; i < nights.Count; i++)
                 list.Controls.Add(new NightRow(nights[i], i >= NightLog.MemoryNights) { Bounds = new Rectangle(0, i * RowHeight, width, RowHeight) });
@@ -51,20 +50,20 @@ namespace MidnightManager
                 list.Controls.Add(new Label { Text = "No nights recorded yet.", ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill });
             Controls.Add(list);
 
-            var clearButton = new FlatButton { Text = "Clear history", Enabled = clear != null, Bounds = new Rectangle(18, 484, 130, 36) };
+            var clearButton = new FlatButton { Text = "Clear history", Enabled = clear != null, Bounds = new Rectangle(18, 462, 130, 36) };
             clearButton.Click += (s, e) => { if (clear(this)) Close(); };
             if (clear == null)
                 Controls.Add(new Label
                 {
                     Text = "Pause nags to clear the history.", ForeColor = Theme.Amber, TextAlign = ContentAlignment.MiddleLeft,
-                    Bounds = new Rectangle(160, 484, 290, 36),
+                    Bounds = new Rectangle(160, 462, 290, 36),
                 });
-            var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(462, 484, 120, 36) };
+            var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(462, 462, 120, 36) };
             close.Click += (s, e) => Close();
             Controls.Add(clearButton);
             Controls.Add(close);
 
-            ClientSize = new Size(600, 538);
+            ClientSize = new Size(600, 516);
             ResumeLayout(false);
             PerformLayout();
         }

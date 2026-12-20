@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using MidnightManager.Core;
 using Xunit;
 
@@ -59,33 +57,11 @@ public class PauseLockTests
     }
 
     [Theory]
-    [InlineData(100, 0, 0)]
-    [InlineData(100, 240, 240)]
-    [InlineData(2900, 240, 100)]
-    [InlineData(3100, 240, 0)]
-    public void TheTextAndThePenaltyStopAtTheCap(int textWords, int skipped, int expected)
-    {
-        Assert.Equal(expected, PauseLock.PenaltyCount(string.Join(" ", Enumerable.Repeat("word", textWords)), skipped));
-    }
-
-    [Fact]
-    public void PenaltyHoldsOnlyTheRandomWords()
-    {
-        Assert.Equal(120, PauseLock.WordCount(PauseLock.Penalty("Go to bed.", 120, new Random(7))));
-    }
-
-    [Theory]
     [InlineData(0, "0 words")]
     [InlineData(1, "1 word")]
     [InlineData(2, "2 words")]
     public void OneWordIsSingular(int count, string expected)
     {
         Assert.Equal(expected, PauseLock.WordsText(count));
-    }
-
-    [Fact]
-    public void NothingSkippedMeansNoPenalty()
-    {
-        Assert.Equal("", PauseLock.Penalty("Go to bed.", 0, new Random(7)));
     }
 }

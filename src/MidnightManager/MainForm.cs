@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MidnightManager.Core;
 
@@ -16,6 +17,7 @@ namespace MidnightManager
         static readonly string NightsPath = Path.Combine(DataFolder, "nights.txt");
         // Holds tonight's date only while nags are locked, and a clean exit deletes it, so one found at start means a kill.
         static readonly string LockedPath = Path.Combine(DataFolder, "locked.txt");
+        static readonly string SleepPath = Path.Combine(DataFolder, "sleep.txt");
         const string NightFormat = "yyyy-MM-dd";
         // A nag held back here shows at the next input, so a short window only delays it.
         static readonly TimeSpan InUseWithin = TimeSpan.FromSeconds(10);
@@ -41,6 +43,7 @@ namespace MidnightManager
 
         Settings settings = LoadSettings();
         readonly NightLog nights = LoadNights();
+        SleepDeadline sleep = SleepDeadline.Parse(ReadLines(SleepPath).FirstOrDefault()) ?? new SleepDeadline(DateTime.MinValue);
         readonly MicMeter mic = new MicMeter();
         readonly LoudnessDetector detector = new LoudnessDetector();
         readonly NagScheduler nagger = new NagScheduler();
@@ -53,11 +56,11 @@ namespace MidnightManager
         readonly Icon trayNormal, trayWarn, trayAlert, trayIdle;
         NagOverlay overlay;
         SoftCover softCover;
+        SleepPanel sleepPanel;
 
         bool nagPaused, askingPause, loading, exiting, closeHintShown, editingCounter, shownLocked;
         string micError;
-        DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt, coverNight;
-        int coversTonight;
+        DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt;
         double shownLevel, flatSeconds;
 
         StatusText status;
@@ -66,8 +69,7 @@ namespace MidnightManager
         Toggle quietToggle, nagAutoStart, nagLock;
         Stepper nagAutoStartAt;
         CueTextBox nagLockText;
-        Label nagLockWords, nagLockPenalty, scheduleLockHint, settingsLockHint;
-        readonly Random random = new Random();
+        Label nagLockWords, scheduleLockHint, settingsLockHint;
 
         Readout levelReadout;
         SegmentBar levelBar;
@@ -89,7 +91,7 @@ namespace MidnightManager
         FlatButton tierSoundPreview;
         Slider tierVolume;
         Stepper tierInterval;
-        Label tierVolumeValue;
+        Label tierVolumeValue, tierIntervalNote, tierAlertNote, relentlessHint;
         Stepper nagFrom, nagBedtime, nagTo;
         Slider harshness;
         Label harshnessValue, habit;
@@ -224,7 +226,7 @@ namespace MidnightManager
             testAlert = new FlatButton { Text = "Test alert", Primary = true, Font = Theme.Bold(9.5f), Bounds = new Rectangle(WindowWidth - M - 130 - 10 - 120, 8, 120, 32) };
             testAlert.Click += (s, e) => Alert();
             testNag = new FlatButton { Text = "Test nag", Primary = true, Font = Theme.Bold(9.5f), Bounds = testAlert.Bounds, Visible = false };
-            testNag.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle, DateTime.Now, scheduled: false);
+            testNag.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle);
             statusBar.Controls.Add(testAlert);
             statusBar.Controls.Add(testNag);
             Controls.Add(statusBar);
@@ -356,11 +358,11 @@ namespace MidnightManager
             };
             tiers.Controls.Add(tierTabs);
 
-            Note(tiers, "Every", 16, 82);
+            tierIntervalNote = Note(tiers, "Every", 16, 82);
             tierInterval = AddStepper(tiers, 96, 76, 140, 1, TimeWindow.MinutesPerDay, 1, minutes => minutes + " min", changed: TierSettingChanged);
             tierInterval.Parse = Stepping.ParseMinutes;
 
-            Note(tiers, "Alert", 16, 120);
+            tierAlertNote = Note(tiers, "Alert", 16, 120);
             tierAlert = new Dropdown { Bounds = new Rectangle(96, 114, col - 16 - 26 - 8 - 26 - 8 - 96, 30) };
             tierAlert.Items.AddRange(AlertNames);
             tierAlert.Changed += TierSettingChanged;
@@ -370,6 +372,8 @@ namespace MidnightManager
                 () => settings.NagBannerColors[tierTabs.Selected], SetTierLooks);
             tierBannerColor = AddPalette(tiers, new Rectangle(col - 16 - 26, 116, 26, 26), "Banner colour for this tier.",
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
+            relentlessHint = Hint(tiers, "At full force, a panel counts down " + SleepPanel.CountdownSeconds + " seconds, and then the PC sleeps. "
+                + "It offers up to " + SleepDeadline.MostMinutes + " minutes of extra time instead, twice a night.", 16, 76, inner, 64);
 
             Note(tiers, "Sound", 16, 158);
             tierSound = new Dropdown { Bounds = new Rectangle(96, 152, col - 16 - 38 - 8 - 96, 30), CanRemove = index => CustomSoundAt(index, true) >= 0 };
@@ -439,7 +443,7 @@ namespace MidnightManager
                 tierRows[i].Click += (s, e) => tierTabs.Selected = (int)tier;
                 ladder.Controls.Add(tierRows[i]);
                 var preview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 16 - 38, top + 3, 38, 34) };
-                preview.Click += (s, e) => Nag(tier, DateTime.Now, scheduled: false);
+                preview.Click += (s, e) => Nag(tier);
                 ladder.Controls.Add(preview);
             }
         }
@@ -487,7 +491,7 @@ namespace MidnightManager
             nagLockText = new CueTextBox
             {
                 Cue = PauseLock.DefaultText, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text,
-                BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 90),
+                BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 64),
             };
             nagLockText.HandleCreated += (s, e) => Theme.DarkScrollBars(nagLockText.Handle);
             nagLockText.TextChanged += (s, e) =>
@@ -498,7 +502,6 @@ namespace MidnightManager
                 ShowLockWords();
             };
             lockCard.Controls.Add(nagLockText);
-            nagLockPenalty = Hint(lockCard, "", 16, reset.Bottom - 82, inner, 20);
             Hint(lockCard, "Leave the box empty for the built-in text. Line breaks count as spaces.", 16, reset.Bottom - 56, inner, 40);
         }
 
@@ -721,7 +724,7 @@ namespace MidnightManager
         {
             // Nags can lock while the history window is open: auto-start ends the pause, or the nag window starts.
             if (NagsLocked) return false;
-            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed, and only the clock sets the penalty words.", Text,
+            if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             nights.Clear();
             SaveNights();
@@ -734,7 +737,7 @@ namespace MidnightManager
             var now = DateTime.Now;
             string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
                 + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
-            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, Penalty(now), NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
+            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
                 dialog.ShowDialog(this);
         }
 
@@ -743,31 +746,12 @@ namespace MidnightManager
             var tonight = nagger.NightOf(now);
             var lateness = nights.Lateness(tonight);
             nagger.RampLength = NightLog.Ramp(lateness, settings.NagHarshness, nights.Improvement(tonight));
-            ShowPenalty(now);
             if (lateness.Count == 0)
             {
                 habit.Text = "No nights recorded yet";
                 return;
             }
             habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
-        }
-
-        void ShowPenalty(DateTime now) => (nagLockPenalty.Text, nagLockPenalty.ForeColor) = Penalty(now);
-
-        (string Text, Color Color) Penalty(DateTime now)
-        {
-            int words = PauseLock.PenaltyCount(PauseLock.TextOf(settings.NagLockText), SkippedCoverWords(now));
-            string when = nagger.IsActive(now) ? "now" : "at " + TimeWindow.Format(nagger.StartMinute);
-            return ("Additional penalty to pause " + when + ": " + PauseLock.WordsText(words), words > 0 ? Theme.Amber : Theme.Muted);
-        }
-
-        /// <summary>Outside the nag window a pause is free, so there the price shown is that of a pause at tonight's start time.</summary>
-        int SkippedCoverWords(DateTime now)
-        {
-            var tonight = nagger.NightOf(now);
-            var from = nagger.IsActive(now) ? now : tonight.AddMinutes(nagger.StartMinute);
-            return CoverPenalty.Prepay(nagger, settings.NagFullScreens, tonight == coverNight ? coversTonight : 0, nights.Lateness(tonight),
-                nights.Improvement(tonight), from);
         }
 
         void Apply()
@@ -809,8 +793,11 @@ namespace MidnightManager
             int tier = tierTabs.Selected;
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
-            tierBannerColor.Visible = settings.NagBanners[tier];
-            tierText.Visible = TierAlerts.Any(alert => alert[tier]);
+            bool relentless = tier == (int)NagTier.Relentless;
+            tierIntervalNote.Visible = tierInterval.Visible = tierAlertNote.Visible = tierAlert.Visible = !relentless;
+            relentlessHint.Visible = relentless;
+            tierBannerColor.Visible = !relentless && settings.NagBanners[tier];
+            tierText.Visible = !relentless && TierAlerts.Any(alert => alert[tier]);
             tierBannerColor.Color = ColorTranslator.FromHtml(settings.NagBannerColors[tier]);
         }
 
@@ -842,11 +829,19 @@ namespace MidnightManager
                 if (changed) SaveNights();
             }
             UpdateHabit(now);
-            if (CoverHolding && !NagActive(now)) overlay.Release();
-            if (NagActive(now) && !desktop.Hidden && !CoverHolding && UserIdle.Duration < InUseWithin)
+            var deadline = SleepTonight(now);
+            if (SleepCountingDown && !NagActive(now)) sleepPanel.Release();
+            if (NagActive(now) && !desktop.Hidden && UserIdle.Duration < InUseWithin)
             {
-                var tier = nagger.Poll(now);
-                if (tier != null) Nag(tier.Value, now, scheduled: true);
+                if (NagLadder.TierAt(nagger.IntensityAt(now)) == NagTier.Relentless)
+                {
+                    if (!deadline.InExtraTime(now) && !SleepCountingDown) ShowSleepPanel(test: false);
+                }
+                else
+                {
+                    var tier = nagger.Poll(now);
+                    if (tier != null) Nag(tier.Value);
+                }
             }
             ShowTonight(now);
             ShowCounter(now);
@@ -936,7 +931,7 @@ namespace MidnightManager
             if (settings.SoftFullScreen) ShowLoudSoftCover();
             if (settings.FullScreen)
                 ShowCover(LoudTitle(FullCoverAlert, settings.FullScreenTitle), LoudBody(FullCoverAlert, settings.FullScreenBody),
-                    Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY, "");
+                    Ink(settings.FullScreenTextColor, settings.FullScreenTextOpacity), settings.FullScreenOpacity, settings.FullScreenX, settings.FullScreenY);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.Banner) FlashLoudBanner();
             if (settings.Sound) Sounds.Play(settings.SoundId, settings.SoundFile, settings.Volume / 100.0);
@@ -1041,8 +1036,13 @@ namespace MidnightManager
         }
 
 
-        void Nag(NagTier tier, DateTime now, bool scheduled)
+        void Nag(NagTier tier)
         {
+            if (tier == NagTier.Relentless)
+            {
+                ShowSleepPanel(test: true);
+                return;
+            }
             int index = (int)tier;
             if (settings.NagNotifications[index])
                 tray.ShowBalloonTip(8000, NagTitle(tier, NotificationAlert, settings.NagNotificationTitles), NagBody(tier, NotificationAlert, settings.NagNotificationBodies),
@@ -1051,39 +1051,70 @@ namespace MidnightManager
             if (settings.NagFullScreens[index])
                 ShowCover(NagTitle(tier, FullCoverAlert, settings.NagFullScreenTitles), NagBody(tier, FullCoverAlert, settings.NagFullScreenBodies),
                     Ink(settings.NagFullScreenTextColors[index], settings.NagFullScreenTextOpacities[index]), settings.NagFullScreenOpacities[index],
-                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index], scheduled ? NextCoverPenalty(tier, now) : "");
+                    settings.NagFullScreenXs[index], settings.NagFullScreenYs[index]);
             // After the cover, because the window shown last goes on top of the other always-on-top windows.
             if (settings.NagBanners[index]) FlashNagBanner(tier);
-
-            int sound = settings.NagSounds[index];
-            if (sound != Settings.NoSound)
-                Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
+            PlayNagSound(index);
         }
 
-        // In memory only: the privacy rule lets nights.txt hold only the bedtime and the pause mark.
-        string NextCoverPenalty(NagTier tier, DateTime now)
+        void PlayNagSound(int tier)
         {
-            var night = nagger.NightOf(now);
-            if (night != coverNight) (coverNight, coversTonight) = (night, 0);
-            return PauseLock.Words(CoverPenalty.Count(++coversTonight, nights.Lateness(night), nights.Improvement(night),
-                (now - nagger.IdealBedtime(now)).TotalMinutes, nagger.IntervalMinutes[(int)tier]), random);
+            if (settings.NagSounds[tier] != Settings.NoSound)
+                Sounds.Play(settings.NagSounds[tier], settings.NagSoundFiles[tier], settings.NagVolumes[tier] / 100.0);
         }
 
-        void ShowCover(string title, string body, Color ink, int opacity, double x, double y, string penalty)
+        void ShowCover(string title, string body, Color ink, int opacity, double x, double y)
         {
-            // Otherwise a test would swap a holding cover for a free one, an escape from the words.
-            if (CoverHolding) return;
-            if (overlay == null || overlay.IsDisposed)
-            {
-                overlay = new NagOverlay();
-                overlay.Typed += () => nagger.RestartGap(DateTime.Now);
-            }
-            overlay.Present(title, body, ink, opacity, x, y, penalty);
+            if (overlay == null || overlay.IsDisposed) overlay = new NagOverlay();
+            overlay.Present(title, body, ink, opacity, x, y);
         }
 
         bool CoverShowing => overlay != null && !overlay.IsDisposed && overlay.Visible;
 
-        bool CoverHolding => CoverShowing && overlay.Holding;
+        bool SleepPanelShowing => sleepPanel != null && !sleepPanel.IsDisposed && sleepPanel.Visible;
+
+        bool SleepCountingDown => SleepPanelShowing && !sleepPanel.Test;
+
+        /// <summary>A test never replaces a countdown, but a countdown replaces a test, so a test cannot hold off the sleep.</summary>
+        void ShowSleepPanel(bool test)
+        {
+            if (SleepPanelShowing && (test || !sleepPanel.Test)) return;
+            if (!SleepPanelShowing)
+            {
+                sleepPanel = new SleepPanel();
+                sleepPanel.Taken += TakeExtraTime;
+                sleepPanel.Expired += SleepPC;
+            }
+            sleepPanel.Present(test, sleep.OffersLeft);
+            PlayNagSound((int)NagTier.Relentless);
+        }
+
+        SleepDeadline SleepTonight(DateTime now)
+        {
+            var night = nagger.NightOf(now);
+            if (sleep.Night != night)
+            {
+                sleep = new SleepDeadline(night);
+                Delete(SleepPath);
+            }
+            return sleep;
+        }
+
+        void TakeExtraTime(int minutes)
+        {
+            var now = DateTime.Now;
+            SleepTonight(now).Take(now, minutes);
+            WriteLines(SleepPath, new[] { sleep.ToLine() });
+            Tick();
+        }
+
+        // Sleep can be turned off on a PC. A lock still ends the session there, and signing in again starts a new countdown.
+        static void SleepPC()
+        {
+            if (!Application.SetSuspendState(PowerState.Suspend, false, false)) LockWorkStation();
+        }
+
+        [DllImport("user32.dll")] static extern bool LockWorkStation();
 
         void ShowSoftCover(string title, string body, Color ink, int opacity, double x, double y)
         {
@@ -1259,12 +1290,7 @@ namespace MidnightManager
             ShowTonight(DateTime.Now);
         }
 
-        void PreviewTierSound()
-        {
-            int tier = tierTabs.Selected;
-            if (settings.NagSounds[tier] != Settings.NoSound)
-                Sounds.Play(settings.NagSounds[tier], settings.NagSoundFiles[tier], settings.NagVolumes[tier] / 100.0);
-        }
+        void PreviewTierSound() => PlayNagSound(tierTabs.Selected);
 
         /// <summary>The per-tier on/off lists, in <see cref="AlertNames"/> order.</summary>
         bool[][] TierAlerts => new[] { settings.NagNotifications, settings.NagBanners, settings.NagSoftFullScreens, settings.NagFullScreens };
@@ -1272,7 +1298,7 @@ namespace MidnightManager
         string Describe(NagTier tier)
         {
             var alerts = TierAlerts;
-            var parts = AlertNames.Where((name, alert) => alerts[alert][(int)tier]).ToList();
+            var parts = tier == NagTier.Relentless ? new List<string> { "Sleep countdown" } : AlertNames.Where((name, alert) => alerts[alert][(int)tier]).ToList();
             int sound = settings.NagSounds[(int)tier];
             if (sound != Settings.NoSound) parts.Add(Sounds.Name(sound, settings.NagSoundFiles[(int)tier]));
             return parts.Count > 0 ? string.Join(" + ", parts) : "Nothing";
@@ -1286,7 +1312,9 @@ namespace MidnightManager
                 return;
             }
             var left = nagger.IdealBedtime(now) - now;
-            counter.Display(Screen.FromPoint(Cursor.Position), NagMessages.CounterText(left),
+            string text = NagMessages.CounterText(left);
+            if (sleep.InExtraTime(now)) text += "\n" + NagMessages.SleepText(sleep.SleepAt.Value - now);
+            counter.Display(Screen.FromPoint(Cursor.Position), text,
                 ColorTranslator.FromHtml(left > TimeSpan.Zero ? settings.NagCounterColor : settings.NagOvertimeColor),
                 settings.NagCounterOpacity, settings.NagCounterX, settings.NagCounterY);
         }
@@ -1320,7 +1348,8 @@ namespace MidnightManager
                 nagBar.Level = nagger.IntensityAt(now) * 100;
                 var next = nagger.NextNag;
                 int minutes = next == null ? 0 : (int)Math.Ceiling((next.Value - now).TotalMinutes);
-                nextNag.Text = minutes <= 1 ? "Next nag within a minute." : "Next nag in " + minutes + " min.";
+                nextNag.Text = currentTier == NagTier.Relentless ? SleepStatus(now)
+                    : minutes <= 1 ? "Next nag within a minute." : "Next nag in " + minutes + " min.";
             }
 
             rampStart.Text = TimeWindow.Format(settings.NagFrom) + " start";
@@ -1331,9 +1360,15 @@ namespace MidnightManager
                 var tier = (NagTier)i;
                 var offset = nagger.TierOffset(tier);
                 string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                tierRows[i].Display(tier.ToString(), time, Describe(tier) + ", every " + settings.NagIntervals[i] + " min", Theme.TierColor(tier), i != tierTabs.Selected);
+                string detail = Describe(tier) + (tier == NagTier.Relentless ? "" : ", every " + settings.NagIntervals[i] + " min");
+                tierRows[i].Display(tier.ToString(), time, detail, Theme.TierColor(tier), i != tierTabs.Selected);
             }
         }
+
+        string SleepStatus(DateTime now) =>
+            sleep.InExtraTime(now) ? "The PC sleeps at " + TimeWindow.Format((int)sleep.SleepAt.Value.TimeOfDay.TotalMinutes) + "."
+            : sleep.OffersLeft > 0 ? "Using the PC now asks for extra time."
+            : "Using the PC now starts the sleep countdown.";
 
 
         void ShowStatus(DateTime now)
@@ -1404,9 +1439,7 @@ namespace MidnightManager
             askingPause = true;
             string until = settings.NagAutoStart ? "until " + TimeWindow.Format(settings.NagAutoStartAt) : "until you resume them";
             string text = PauseLock.TextOf(settings.NagLockText);
-            using (var dialog = new TypingDialog("Pause nags", "To pause nags " + until + ", type this text exactly.", text,
-                PauseLock.Penalty(text, SkippedCoverWords(DateTime.Now), random),
-                "Penalty for the full-screen nags this pause skips: type these words exactly."))
+            using (var dialog = new TypingDialog("Pause nags", "To pause nags " + until + ", type this text exactly.", text))
             {
                 bool earned = dialog.ShowDialog(Visible ? this : null) == DialogResult.OK;
                 askingPause = false;
