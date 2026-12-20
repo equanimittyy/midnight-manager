@@ -36,7 +36,7 @@ namespace MidnightManager
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Edit the counter";
             Font = Theme.Regular(9.5f);
-            BackColor = Theme.Card;
+            BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;

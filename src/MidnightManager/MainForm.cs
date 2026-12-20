@@ -40,6 +40,9 @@ namespace MidnightManager
             ("Too loud for this hour", "You have been loud for a while. Take a breath and keep it down."),
         };
         const string ChooseFile = "Choose file…";
+        const int MenuWidth = 200, PageWidth = 760, PageHeight = 616, BarHeight = 56;
+        const int Pad = 24, Col = 340, RightColumn = Pad + Col + 32, PanelTop = 84, SectionGap = 24, SectionTitleHeight = 32, RowHeight = 44;
+        const int HistoryPage = 2;
 
         Settings settings = LoadSettings();
         readonly NightLog nights = LoadNights();
@@ -63,6 +66,7 @@ namespace MidnightManager
         DateTime micStartedAt = DateTime.MinValue, lastAlert = DateTime.MinValue, pausedAt;
         double shownLevel, flatSeconds;
 
+        SideMenu menu;
         StatusText status;
         FlatButton pauseButton, testAlert, testNag, resetButton;
         ToolStripMenuItem pauseItem, quitItem;
@@ -84,18 +88,23 @@ namespace MidnightManager
 
         Readout nagReadout;
         SegmentBar nagBar;
-        Label rampStart, rampEnd, nextNag;
+        Label nextNag;
+        TierTimes tierTimes;
         Toggle nagToggle, counterToggle;
         TabStrip tierTabs;
         Dropdown tierAlert, tierSound;
         FlatButton tierSoundPreview;
         Slider tierVolume;
         Stepper tierInterval;
-        Label tierVolumeValue, tierIntervalNote, tierAlertNote, relentlessHint;
+        Label tierVolumeValue, relentlessHint;
+        Panel tierIntervalRow, tierAlertRow;
         Stepper nagFrom, nagBedtime, nagTo;
         Slider harshness;
         Label harshnessValue, habit;
-        readonly TierRow[] tierRows = new TierRow[4];
+
+        HistoryView historyView;
+        Label historySummary, historyLockHint;
+        FlatButton historyClear;
 
         public MainForm()
         {
@@ -180,14 +189,11 @@ namespace MidnightManager
 
         void BuildWindow()
         {
-            const int M = 20, Gap = 14, Col = 360, Right = M + Col + Gap, WindowWidth = Right + Col + M;
-            const int BarHeight = 40, Top = BarHeight + 16, PageHeight = 534, StatusHeight = 48;
-
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Midnight Manager";
-            Font = Theme.Regular(9.5f);
+            Font = Theme.Regular(10f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -196,187 +202,135 @@ namespace MidnightManager
             DoubleBuffered = true;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
-            var bar = new Panel { BackColor = Theme.Accent, Bounds = new Rectangle(0, 0, WindowWidth, BarHeight) };
-            var tabs = new TabStrip("Quiet hours", "Bedtime", "Settings") { OnBar = true, Bounds = new Rectangle(M, 6, 3 * 124, BarHeight - 6), Font = Theme.Bold(9.5f) };
-            bar.Controls.Add(tabs);
-            Controls.Add(bar);
-
-            var pages = new Panel[3];
+            var pages = new Panel[4];
             for (int i = 0; i < pages.Length; i++)
             {
-                pages[i] = new Panel { Bounds = new Rectangle(0, Top, WindowWidth, PageHeight), Visible = i == 0 };
+                pages[i] = new Panel { Bounds = new Rectangle(MenuWidth, 0, PageWidth, PageHeight), Visible = i == 0 };
                 Controls.Add(pages[i]);
             }
-            BuildQuietPage(pages[0], M, Right, Col, PageHeight, Gap);
-            BuildBedtimePage(pages[1], M, Right, Col, PageHeight, Gap);
-            BuildSettingsPage(pages[2], M, Right, Col, Gap);
+            BuildBedtimePage(pages[0]);
+            BuildQuietPage(pages[1]);
+            BuildHistoryPage(pages[HistoryPage]);
+            BuildSettingsPage(pages[3]);
 
-            var statusBar = new Panel { BackColor = Theme.Card, Bounds = new Rectangle(0, Top + PageHeight + 16, WindowWidth, StatusHeight) };
-            statusBar.Controls.Add(new Label { BackColor = Theme.Line, Bounds = new Rectangle(0, 0, WindowWidth, 1) });
-            statusBar.Controls.Add(new Label
+            menu = new SideMenu(("Bedtime", Glyphs.Moon), ("Quiet hours", Glyphs.Microphone), ("History", Glyphs.Clock), ("Settings", Glyphs.Sliders))
             {
-                Text = "Midnight Manager " + GetType().Assembly.GetName().Version.ToString(3), ForeColor = Theme.Dim,
-                TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(M, 1, 170, StatusHeight - 1),
-            });
-            status = new StatusText { Bounds = new Rectangle(M + 180, 1, 250, StatusHeight - 1) };
+                Bounds = new Rectangle(0, 0, MenuWidth, PageHeight + BarHeight),
+                Version = "Version " + GetType().Assembly.GetName().Version.ToString(3),
+            };
+            Controls.Add(menu);
+
+            var statusBar = new Panel { Bounds = new Rectangle(MenuWidth, PageHeight, PageWidth, BarHeight) };
+            statusBar.Controls.Add(new Label { BackColor = Theme.Line, Bounds = new Rectangle(0, 0, PageWidth, 1) });
+            status = new StatusText { Bounds = new Rectangle(Pad, 1, 380, BarHeight - 1) };
             statusBar.Controls.Add(status);
-            pauseButton = new FlatButton { Bounds = new Rectangle(WindowWidth - M - 130, 8, 130, 32) };
+            pauseButton = new FlatButton { Primary = true, Font = Theme.Bold(9.5f), Bounds = new Rectangle(PageWidth - Pad - 130, 10, 130, 36) };
             pauseButton.Click += (s, e) => TogglePause();
             statusBar.Controls.Add(pauseButton);
-            testAlert = new FlatButton { Text = "Test alert", Primary = true, Font = Theme.Bold(9.5f), Bounds = new Rectangle(WindowWidth - M - 130 - 10 - 120, 8, 120, 32) };
+            testAlert = new FlatButton { Text = "Test alert", Font = Theme.Bold(9.5f), Bounds = new Rectangle(PageWidth - Pad - 130 - 10 - 120, 10, 120, 36), Visible = false };
             testAlert.Click += (s, e) => Alert();
-            testNag = new FlatButton { Text = "Test nag", Primary = true, Font = Theme.Bold(9.5f), Bounds = testAlert.Bounds, Visible = false };
-            testNag.Click += (s, e) => Nag(nagger.IsActive(DateTime.Now) ? NagLadder.TierAt(nagger.IntensityAt(DateTime.Now)) : NagTier.Gentle);
+            testNag = new FlatButton { Text = "Test nag", Font = Theme.Bold(9.5f), Bounds = testAlert.Bounds };
+            testNag.Click += (s, e) => Nag((NagTier)tierTabs.Selected);
+            tips.SetToolTip(testNag, "Shows the nag of the tier selected under Tiers.");
             statusBar.Controls.Add(testAlert);
             statusBar.Controls.Add(testNag);
             Controls.Add(statusBar);
 
-            tabs.Changed += (s, e) =>
+            menu.Changed += (s, e) =>
             {
-                for (int i = 0; i < pages.Length; i++) pages[i].Visible = tabs.Selected == i;
-                testAlert.Visible = tabs.Selected == 0;
-                testNag.Visible = tabs.Selected == 1;
+                for (int i = 0; i < pages.Length; i++) pages[i].Visible = menu.Selected == i;
+                testNag.Visible = menu.Selected == 0;
+                testAlert.Visible = menu.Selected == 1;
+                if (menu.Selected == HistoryPage) ShowHistory();
             };
 
-            ClientSize = new Size(WindowWidth, statusBar.Bottom);
+            ClientSize = new Size(MenuWidth + PageWidth, PageHeight + BarHeight);
             ResumeLayout(false);
             PerformLayout();
         }
 
-        void BuildQuietPage(Panel page, int m, int right, int col, int pageHeight, int gap)
+        void BuildBedtimePage(Panel page)
         {
-            int inner = col - 32;
-            const int MicHeight = 80, RulesHeight = 246;
+            const int TonightHeight = 172;
+            habit = SubtitleUnder(page, "Bedtime");
+            habit.Cursor = Cursors.Hand;
+            habit.Click += (s, e) => menu.Selected = HistoryPage;
+            tips.SetToolTip(habit, "Your last 30 nights at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night.");
 
-            var live = new Card { Text = "Loudness", Bounds = new Rectangle(m, 0, col, pageHeight - MicHeight - gap) };
-            page.Controls.Add(live);
-            levelReadout = new Readout { StateFirst = true, Bounds = new Rectangle(16, 28, inner, 56) };
-            live.Controls.Add(levelReadout);
-            levelBar = new SegmentBar { Bounds = new Rectangle(16, 92, inner, 46) };
-            levelBar.ColorAt = center => center >= settings.Threshold ? Theme.Red : center >= settings.Threshold * 0.85 ? Theme.Amber : Theme.Green;
-            live.Controls.Add(levelBar);
-            Note(live, "Threshold", 16, 158);
-            thresholdValue = ValueLabel(live, col - 16 - 60, 152, 60, 24);
-            threshold = new Slider { Bounds = new Rectangle(16, 182, inner, 28) };
-            threshold.Changed += SettingChanged;
-            live.Controls.Add(threshold);
-            thresholdHint = Hint(live, CalibrationHint, 16, 220, inner, 60);
-
-            var microphone = new Card { Text = "Microphone", Bounds = new Rectangle(m, live.Bottom + gap, col, MicHeight) };
-            page.Controls.Add(microphone);
-            device = new Dropdown { Bounds = new Rectangle(16, 30, inner, 32) };
-            device.Opening += (s, e) => FillDevices();
-            device.Changed += (s, e) =>
-            {
-                if (loading) return;
-                settings.Device = device.SelectedIndex > 0 ? device.SelectedItem : "";
-                SaveSettings();
-                RestartMic();
-            };
-            microphone.Controls.Add(device);
-
-            var rules = new Card { Text = "Rules", Bounds = new Rectangle(right, 0, col, RulesHeight) };
-            page.Controls.Add(rules);
-            quietToggle = AddToggle(rules, "Warn me when I'm loud", 16, 28, inner);
-            Divider(rules, 16, 64, inner);
-            Note(rules, "Alert after", 16, 82);
-            alertAfter = AddStepper(rules, col - 16 - 140, 76, 140, 0, 300, 50, FormatTenths);
-            alertAfter.Parse = Stepping.ParseTenths;
-            alertAfter.Stops = new[] { 0, 10, 20, 30, 50, 100, 150, 200, 250, 300 };
-            Note(rules, "Pause between alerts", 16, 120);
-            alertPause = AddStepper(rules, col - 16 - 140, 114, 140, 0, 6000, 50, FormatTenths);
-            alertPause.Parse = Stepping.ParseTenths;
-            Divider(rules, 16, 156, inner);
-            quietScheduled = AddToggle(rules, "Only during quiet hours", 16, 166, inner);
-            quietFrom = AddStepper(rules, 16, 200, 136, 0, TimeWindow.MinutesPerDay, 30, TimeWindow.Format, wraps: true);
-            rules.Controls.Add(new Label { Text = "to", ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(152, 200, inner - 272, 30) });
-            quietTo = AddStepper(rules, col - 16 - 136, 200, 136, 0, TimeWindow.MinutesPerDay, 30, TimeWindow.Format, wraps: true);
-
-            var alerts = new Card { Text = "Alerts", Bounds = new Rectangle(right, RulesHeight + gap, col, pageHeight - RulesHeight - gap) };
-            page.Controls.Add(alerts);
-            Note(alerts, "Alert", 16, 36);
-            loudAlert = new Dropdown { Bounds = new Rectangle(90, 30, col - 16 - 26 - 8 - 26 - 8 - 90, 30) };
-            loudAlert.Items.AddRange(AlertNames);
-            loudAlert.Changed += (s, e) =>
-            {
-                OneCover(loudAlert.Checks, settings.SoftFullScreen);
-                SettingChanged(s, e);
-            };
-            alerts.Controls.Add(loudAlert);
-            loudText = AddTextButton(alerts, new Rectangle(col - 16 - 26 - 8 - 26, 32, 26, 26), "Edit alerts", loudAlert,
-                LoudLooks, () => LoudDefaults, () => settings.BannerColor, SetLoudLooks);
-            bannerColor = AddPalette(alerts, new Rectangle(col - 16 - 26, 32, 26, 26), "Banner colour.",
-                () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
-            soundToggle = AddToggle(alerts, "Play sound", 16, 72, inner);
-
-            sound = new Dropdown { Bounds = new Rectangle(16, 104, inner - 46, 30), CanRemove = index => CustomSoundAt(index, false) >= 0 };
-            sound.Changed += (s, e) =>
-            {
-                if (loading || !TakeSoundChoice(sound, false, ref settings.SoundId, ref settings.SoundFile)) return;
-                SettingChanged(s, e);
-                PreviewSound();
-            };
-            sound.Removed += index => RemoveSound(CustomSoundAt(index, false));
-            alerts.Controls.Add(sound);
-            soundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 16 - 38, 104, 38, 30) };
-            soundPreview.Click += (s, e) => PreviewSound();
-            alerts.Controls.Add(soundPreview);
-
-            Note(alerts, "Volume", 16, 152);
-            volume = new Slider { Bounds = new Rectangle(90, 146, col - 16 - 90 - 56, 28) };
-            volume.Changed += SettingChanged;
-            volume.Released += (s, e) => PreviewSound();
-            alerts.Controls.Add(volume);
-            volumeValue = ValueLabel(alerts, col - 16 - 50, 146, 50, 28);
-        }
-
-        void BuildBedtimePage(Panel page, int m, int right, int col, int pageHeight, int gap)
-        {
-            int inner = col - 32;
-            const int TonightHeight = 188, ScheduleHeight = 284;
-
-            var tonight = new Card { Text = "Nag status", Bounds = new Rectangle(m, 0, col, TonightHeight) };
+            var tonight = new Surface { Bounds = new Rectangle(Pad, PanelTop, PageWidth - 2 * Pad, TonightHeight) };
             page.Controls.Add(tonight);
-            nagReadout = new Readout { Bounds = new Rectangle(16, 28, inner, 56) };
+            int inner = tonight.Width - 48;
+            nagReadout = new Readout { Bounds = new Rectangle(24, 14, inner, 52) };
             tonight.Controls.Add(nagReadout);
-            nagBar = new SegmentBar { Bounds = new Rectangle(16, 92, inner, 30) };
+            nextNag = new Label { ForeColor = Theme.Muted, Bounds = new Rectangle(24, 66, inner, 22) };
+            tonight.Controls.Add(nextNag);
+            nagBar = new SegmentBar { Bounds = new Rectangle(24, 94, inner, 14) };
             nagBar.ColorAt = center => Theme.TierColor(NagLadder.TierAt(center / 100));
             tonight.Controls.Add(nagBar);
-            rampStart = Note(tonight, "", 16, 130, Theme.Dim);
-            rampEnd = new Label { ForeColor = Theme.Dim, TextAlign = ContentAlignment.TopRight, Bounds = new Rectangle(col - 16 - 200, 130, 200, 20) };
-            tonight.Controls.Add(rampEnd);
-            nextNag = new Label { Font = Theme.Regular(10f), Bounds = new Rectangle(16, 154, inner, 24) };
-            tonight.Controls.Add(nextNag);
+            tierTimes = new TierTimes { Bounds = new Rectangle(18, 118, inner + 12, 44) };
+            tierTimes.Picked += tier => tierTabs.Selected = tier;
+            tonight.Controls.Add(tierTimes);
 
-            var tiers = new Card { Text = "Tiers", Bounds = new Rectangle(m, TonightHeight + gap, col, pageHeight - TonightHeight - gap) };
-            page.Controls.Add(tiers);
-            tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless") { Bounds = new Rectangle(16, 30, inner, 30), Font = Theme.Bold(9f) };
+            int top = PanelTop + TonightHeight + SectionGap, y = top + SectionTitleHeight;
+            SectionTitle(page, "Schedule", Pad, top);
+            nagToggle = ToggleRow(page, "Nag me to go to bed", Pad, y);
+            nagFrom = AddStepper(Row(page, "Start nagging", Pad, y += RowHeight), Col - 140, 6, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            nagBedtime = AddStepper(Row(page, "Ideal bedtime", Pad, y += RowHeight), Col - 140, 6, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            nagTo = AddStepper(Row(page, "Stop nagging at", Pad, y += RowHeight), Col - 140, 6, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+
+            var counterRow = Row(page, null, Pad, y += RowHeight);
+            // Added before the toggle, which spans the row, so that the button stays on top of it.
+            counterText = new TextButton { Bounds = new Rectangle(Col - 36 - 14 - 26, 9, 26, 26) };
+            counterText.Click += (s, e) => EditCounter();
+            tips.SetToolTip(counterText, "Edit the counter: colours, opacity, and position. Right-click to reset them.");
+            AddResetMenu(counterText, () => !CounterLookOf(settings).Equals(CounterLookOf(new Settings())), () => SetCounterLook(CounterLookOf(new Settings())));
+            counterRow.Controls.Add(counterText);
+            counterToggle = AddToggle(counterRow, "Overtime counter", Col);
+            tips.SetToolTip(counterToggle, "A counter on the screen, in the top-right corner by default: the time until your ideal bedtime, then the time past it.");
+
+            var harshnessRow = Row(page, "Harshness", Pad, y += RowHeight, 100);
+            harshness = new Slider { Bounds = new Rectangle(110, 8, Col - 110 - 56, 28) };
+            harshness.Changed += SettingChanged;
+            harshnessRow.Controls.Add(harshness);
+            harshnessValue = ValueLabel(harshnessRow, Col - 50, 8, 50, 28);
+            tips.SetToolTip(harshness, "How much a late night speeds up the nags on the nights after it.");
+            scheduleLockHint = Hint(page, "Pause nags to change the times or turn nagging off.", Pad, y + RowHeight + 6, Col, 20);
+            scheduleLockHint.ForeColor = Theme.Amber;
+
+            y = top + SectionTitleHeight;
+            SectionTitle(page, "Tiers", RightColumn, top);
+            var tabsRow = Row(page, null, RightColumn, y);
+            tierTabs = new TabStrip("Gentle", "Firm", "Harsh", "Relentless")
+            {
+                Bounds = new Rectangle(0, 5, Col, 34), Font = Theme.Bold(8.75f),
+                Dots = new[] { NagTier.Gentle, NagTier.Firm, NagTier.Harsh, NagTier.Relentless }.Select(Theme.TierColor).ToArray(),
+            };
             tierTabs.Changed += (s, e) =>
             {
                 ShowTierSettings();
                 ShowTonight(DateTime.Now);
             };
-            tiers.Controls.Add(tierTabs);
+            tabsRow.Controls.Add(tierTabs);
 
-            tierIntervalNote = Note(tiers, "Every", 16, 82);
-            tierInterval = AddStepper(tiers, 96, 76, 140, 1, TimeWindow.MinutesPerDay, 1, minutes => minutes + " min", changed: TierSettingChanged);
+            tierIntervalRow = Row(page, "Every", RightColumn, y += RowHeight);
+            tierInterval = AddStepper(tierIntervalRow, Col - 140, 6, 140, 1, TimeWindow.MinutesPerDay, 1, minutes => minutes + " min", changed: TierSettingChanged);
             tierInterval.Parse = Stepping.ParseMinutes;
+            relentlessHint = Hint(page, "At full force, a panel counts down " + SleepPanel.CountdownSeconds + " seconds, and then the PC sleeps. "
+                + "It offers up to " + SleepDeadline.MostMinutes + " minutes of extra time instead, twice a night.", RightColumn, y + 10, Col, 2 * RowHeight - 20);
 
-            tierAlertNote = Note(tiers, "Alert", 16, 120);
-            tierAlert = new Dropdown { Bounds = new Rectangle(96, 114, col - 16 - 26 - 8 - 26 - 8 - 96, 30) };
+            tierAlertRow = Row(page, "Alert", RightColumn, y += RowHeight, 60);
+            tierAlert = new Dropdown { Bounds = new Rectangle(70, 6, Col - 70 - 26 - 8 - 26 - 10, 32) };
             tierAlert.Items.AddRange(AlertNames);
             tierAlert.Changed += TierSettingChanged;
-            tiers.Controls.Add(tierAlert);
-            tierText = AddTextButton(tiers, new Rectangle(col - 16 - 26 - 8 - 26, 116, 26, 26), "Edit the nags of this tier", tierAlert,
+            tierAlertRow.Controls.Add(tierAlert);
+            tierText = AddTextButton(tierAlertRow, new Rectangle(Col - 26 - 8 - 26, 9, 26, 26), "Edit the nags of this tier", tierAlert,
                 source => TierLooks(source, tierTabs.Selected), () => TierDefaults((NagTier)tierTabs.Selected),
                 () => settings.NagBannerColors[tierTabs.Selected], SetTierLooks);
-            tierBannerColor = AddPalette(tiers, new Rectangle(col - 16 - 26, 116, 26, 26), "Banner colour for this tier.",
+            tierBannerColor = AddPalette(tierAlertRow, new Rectangle(Col - 26, 9, 26, 26), "Banner colour for this tier.",
                 () => settings.NagBannerColors[tierTabs.Selected], () => Settings.DefaultNagBannerColor((NagTier)tierTabs.Selected), SetTierBannerColor);
-            relentlessHint = Hint(tiers, "At full force, a panel counts down " + SleepPanel.CountdownSeconds + " seconds, and then the PC sleeps. "
-                + "It offers up to " + SleepDeadline.MostMinutes + " minutes of extra time instead, twice a night.", 16, 76, inner, 64);
 
-            Note(tiers, "Sound", 16, 158);
-            tierSound = new Dropdown { Bounds = new Rectangle(96, 152, col - 16 - 38 - 8 - 96, 30), CanRemove = index => CustomSoundAt(index, true) >= 0 };
+            var soundRow = Row(page, "Sound", RightColumn, y += RowHeight, 60);
+            tierSound = new Dropdown { Bounds = new Rectangle(70, 6, Col - 70 - 32 - 10, 32), CanRemove = index => CustomSoundAt(index, true) >= 0 };
             tierSound.Changed += (s, e) =>
             {
                 int tier = tierTabs.Selected;
@@ -385,76 +339,128 @@ namespace MidnightManager
                 PreviewTierSound();
             };
             tierSound.Removed += index => RemoveSound(CustomSoundAt(index, true));
-            tiers.Controls.Add(tierSound);
-            tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 16 - 38, 152, 38, 30) };
+            soundRow.Controls.Add(tierSound);
+            tierSoundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(Col - 32, 6, 32, 32) };
             tierSoundPreview.Click += (s, e) => PreviewTierSound();
-            tiers.Controls.Add(tierSoundPreview);
+            soundRow.Controls.Add(tierSoundPreview);
 
-            Note(tiers, "Volume", 16, 196);
-            tierVolume = new Slider { Bounds = new Rectangle(96, 190, col - 16 - 96 - 56, 28) };
+            var volumeRow = Row(page, "Volume", RightColumn, y += RowHeight, 70);
+            tierVolume = new Slider { Bounds = new Rectangle(80, 8, Col - 80 - 56, 28) };
             tierVolume.Changed += TierSettingChanged;
             tierVolume.Released += (s, e) => PreviewTierSound();
-            tiers.Controls.Add(tierVolume);
-            tierVolumeValue = ValueLabel(tiers, col - 16 - 50, 190, 50, 28);
-
-            var schedule = new Card { Text = "Schedule", Bounds = new Rectangle(right, 0, col, ScheduleHeight) };
-            page.Controls.Add(schedule);
-            nagToggle = AddToggle(schedule, "Nag me to go to bed", 16, 28, inner);
-            counterToggle = AddToggle(schedule, "Overtime counter", 16, 56, inner - 34);
-            tips.SetToolTip(counterToggle, "A counter on the screen, in the top-right corner by default: the time until your ideal bedtime, then the time past it.");
-            counterText = new TextButton { Bounds = new Rectangle(col - 16 - 26, 56, 26, 26) };
-            counterText.Click += (s, e) => EditCounter();
-            tips.SetToolTip(counterText, "Edit the counter: colours, opacity, and position. Right-click to reset them.");
-            AddResetMenu(counterText, () => !CounterLookOf(settings).Equals(CounterLookOf(new Settings())), () => SetCounterLook(CounterLookOf(new Settings())));
-            schedule.Controls.Add(counterText);
-            Divider(schedule, 16, 92, inner);
-            Note(schedule, "Start nagging", 16, 110);
-            nagFrom = AddStepper(schedule, col - 16 - 140, 104, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Ideal bedtime", 16, 148);
-            nagBedtime = AddStepper(schedule, col - 16 - 140, 142, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Stop nagging at", 16, 186);
-            nagTo = AddStepper(schedule, col - 16 - 140, 180, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Note(schedule, "Harshness", 16, 226);
-            harshness = new Slider { Bounds = new Rectangle(100, 220, col - 16 - 100 - 56, 28) };
-            harshness.Changed += SettingChanged;
-            schedule.Controls.Add(harshness);
-            harshnessValue = ValueLabel(schedule, col - 16 - 50, 220, 50, 28);
-            tips.SetToolTip(harshness, "How much a late night speeds up the nags on the nights after it.");
-            scheduleLockHint = Hint(schedule, "Pause nags to change the times or turn nagging off.", 16, 256, inner, 20);
-            scheduleLockHint.ForeColor = Theme.Amber;
-
-            var ladder = new Card { Text = "Ladder", Bounds = new Rectangle(right, ScheduleHeight + gap, col, pageHeight - ScheduleHeight - gap) };
-            page.Controls.Add(ladder);
-            habit = new Label
-            {
-                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand,
-                Bounds = new Rectangle(16, 26, inner, 20),
-            };
-            habit.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowHistory(); };
-            tips.SetToolTip(habit, "Your last 30 nights at the PC, which set how fast the nags climb after your ideal bedtime. Click to see each night, or right-click to clear the history.");
-            var clearItem = AddResetMenu(habit, () => !NagsLocked && nights.ToLines().Any(), () => ClearHistory(this), "Clear history");
-            habit.ContextMenuStrip.Opening += (s, e) => clearItem.Text = NagsLocked ? "Clear history (pause nags first)" : "Clear history";
-            ladder.Controls.Add(habit);
-            for (int i = 0; i < tierRows.Length; i++)
-            {
-                var tier = (NagTier)i;
-                int top = 52 + i * 44;
-                tierRows[i] = new TierRow { Bounds = new Rectangle(12, top, inner - 42, 40), Cursor = Cursors.Hand };
-                tierRows[i].Click += (s, e) => tierTabs.Selected = (int)tier;
-                ladder.Controls.Add(tierRows[i]);
-                var preview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(col - 16 - 38, top + 3, 38, 34) };
-                preview.Click += (s, e) => Nag(tier);
-                ladder.Controls.Add(preview);
-            }
+            volumeRow.Controls.Add(tierVolume);
+            tierVolumeValue = ValueLabel(volumeRow, Col - 50, 8, 50, 28);
         }
 
-        void BuildSettingsPage(Panel page, int m, int right, int col, int gap)
+        void BuildQuietPage(Panel page)
         {
-            int inner = col - 32;
+            const int LiveHeight = 196;
+            SubtitleUnder(page, "Quiet hours").Text = "Warns you when you stay loud. It measures loudness only and never records audio.";
 
-            var startup = new Card { Text = "Startup", Bounds = new Rectangle(m, 0, col, 72) };
-            page.Controls.Add(startup);
-            autostart = new Toggle { Text = "Start with Windows", Bounds = new Rectangle(16, 30, inner, 26) };
+            var live = new Surface { Bounds = new Rectangle(Pad, PanelTop, PageWidth - 2 * Pad, LiveHeight) };
+            page.Controls.Add(live);
+            int inner = live.Width - 48;
+            levelReadout = new Readout { StateFirst = true, Bounds = new Rectangle(24, 14, inner, 52) };
+            live.Controls.Add(levelReadout);
+            levelBar = new SegmentBar { Bounds = new Rectangle(24, 72, inner, 36) };
+            levelBar.ColorAt = center => center >= settings.Threshold ? Theme.Red : center >= settings.Threshold * 0.85 ? Theme.Amber : Theme.Green;
+            live.Controls.Add(levelBar);
+            live.Controls.Add(new Label { Text = "Threshold", TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(24, 118, 90, 28) });
+            threshold = new Slider { Bounds = new Rectangle(120, 118, inner - 96 - 60, 28) };
+            threshold.Changed += SettingChanged;
+            live.Controls.Add(threshold);
+            thresholdValue = ValueLabel(live, 24 + inner - 50, 118, 50, 28);
+            thresholdHint = Hint(live, CalibrationHint, 24, 152, inner, 36);
+
+            int top = PanelTop + LiveHeight + SectionGap, y = top + SectionTitleHeight;
+            SectionTitle(page, "Rules", Pad, top);
+            quietToggle = ToggleRow(page, "Warn me when I'm loud", Pad, y);
+            alertAfter = AddStepper(Row(page, "Alert after", Pad, y += RowHeight), Col - 140, 6, 140, 0, 300, 50, FormatTenths);
+            alertAfter.Parse = Stepping.ParseTenths;
+            alertAfter.Stops = new[] { 0, 10, 20, 30, 50, 100, 150, 200, 250, 300 };
+            alertPause = AddStepper(Row(page, "Pause between alerts", Pad, y += RowHeight), Col - 140, 6, 140, 0, 6000, 50, FormatTenths);
+            alertPause.Parse = Stepping.ParseTenths;
+            quietScheduled = ToggleRow(page, "Only during quiet hours", Pad, y += RowHeight);
+            var hoursRow = Row(page, "Hours", Pad, y += RowHeight, 56);
+            quietFrom = AddStepper(hoursRow, Col - 128 - 24 - 128, 6, 128, 0, TimeWindow.MinutesPerDay, 30, TimeWindow.Format, wraps: true);
+            hoursRow.Controls.Add(new Label { Text = "to", ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(Col - 128 - 24, 6, 24, 32) });
+            quietTo = AddStepper(hoursRow, Col - 128, 6, 128, 0, TimeWindow.MinutesPerDay, 30, TimeWindow.Format, wraps: true);
+
+            y = top + SectionTitleHeight;
+            SectionTitle(page, "Alerts", RightColumn, top);
+            var micRow = Row(page, "Microphone", RightColumn, y, 100);
+            device = new Dropdown { Bounds = new Rectangle(110, 6, Col - 110, 32) };
+            device.Opening += (s, e) => FillDevices();
+            device.Changed += (s, e) =>
+            {
+                if (loading) return;
+                settings.Device = device.SelectedIndex > 0 ? device.SelectedItem : "";
+                SaveSettings();
+                RestartMic();
+            };
+            micRow.Controls.Add(device);
+
+            var alertRow = Row(page, "Alert", RightColumn, y += RowHeight, 60);
+            loudAlert = new Dropdown { Bounds = new Rectangle(70, 6, Col - 70 - 26 - 8 - 26 - 10, 32) };
+            loudAlert.Items.AddRange(AlertNames);
+            loudAlert.Changed += (s, e) =>
+            {
+                OneCover(loudAlert.Checks, settings.SoftFullScreen);
+                SettingChanged(s, e);
+            };
+            alertRow.Controls.Add(loudAlert);
+            loudText = AddTextButton(alertRow, new Rectangle(Col - 26 - 8 - 26, 9, 26, 26), "Edit alerts", loudAlert,
+                LoudLooks, () => LoudDefaults, () => settings.BannerColor, SetLoudLooks);
+            bannerColor = AddPalette(alertRow, new Rectangle(Col - 26, 9, 26, 26), "Banner colour.",
+                () => settings.BannerColor, () => Settings.DefaultBannerColor, SetBannerColor);
+
+            soundToggle = ToggleRow(page, "Play sound", RightColumn, y += RowHeight);
+            var soundRow = Row(page, "Sound", RightColumn, y += RowHeight, 60);
+            sound = new Dropdown { Bounds = new Rectangle(70, 6, Col - 70 - 32 - 10, 32), CanRemove = index => CustomSoundAt(index, false) >= 0 };
+            sound.Changed += (s, e) =>
+            {
+                if (loading || !TakeSoundChoice(sound, false, ref settings.SoundId, ref settings.SoundFile)) return;
+                SettingChanged(s, e);
+                PreviewSound();
+            };
+            sound.Removed += index => RemoveSound(CustomSoundAt(index, false));
+            soundRow.Controls.Add(sound);
+            soundPreview = new FlatButton { PlayGlyph = true, Bounds = new Rectangle(Col - 32, 6, 32, 32) };
+            soundPreview.Click += (s, e) => PreviewSound();
+            soundRow.Controls.Add(soundPreview);
+
+            var volumeRow = Row(page, "Volume", RightColumn, y += RowHeight, 70);
+            volume = new Slider { Bounds = new Rectangle(80, 8, Col - 80 - 56, 28) };
+            volume.Changed += SettingChanged;
+            volume.Released += (s, e) => PreviewSound();
+            volumeRow.Controls.Add(volume);
+            volumeValue = ValueLabel(volumeRow, Col - 50, 8, 50, 28);
+        }
+
+        void BuildHistoryPage(Panel page)
+        {
+            historySummary = SubtitleUnder(page, "History");
+            historyView = new HistoryView(new Rectangle(Pad, PanelTop, PageWidth - 2 * Pad, PageHeight - PanelTop - 68));
+            page.Controls.Add(historyView);
+            historyClear = new FlatButton { Text = "Clear history", Bounds = new Rectangle(Pad, PageHeight - 52, 140, 36) };
+            historyClear.Click += (s, e) => { if (ClearHistory(this)) ShowHistory(); };
+            page.Controls.Add(historyClear);
+            historyLockHint = new Label
+            {
+                Text = "Pause nags to clear the history.", ForeColor = Theme.Amber, TextAlign = ContentAlignment.MiddleLeft,
+                Bounds = new Rectangle(Pad + 152, PageHeight - 52, 320, 36),
+            };
+            page.Controls.Add(historyLockHint);
+        }
+
+        void BuildSettingsPage(Panel page)
+        {
+            SubtitleUnder(page, "Settings").Text = "Changes save at once.";
+
+            int y = PanelTop + SectionTitleHeight;
+            SectionTitle(page, "Startup", Pad, PanelTop);
+            var startupRow = Row(page, null, Pad, y);
+            autostart = new Toggle { Text = "Start with Windows", Bounds = new Rectangle(0, 0, Col, RowHeight - 1) };
             autostart.Changed += (s, e) =>
             {
                 if (loading) return;
@@ -464,34 +470,34 @@ namespace MidnightManager
                     MessageBox.Show("Could not change autostart:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
-            startup.Controls.Add(autostart);
+            startupRow.Controls.Add(autostart);
 
-            var resume = new Card { Text = "Auto-start", Bounds = new Rectangle(m, startup.Bottom + gap, col, 122) };
-            page.Controls.Add(resume);
-            nagAutoStart = AddToggle(resume, "Resume paused nags at", 16, 32, inner - 150);
-            nagAutoStartAt = AddStepper(resume, col - 16 - 140, 30, 140, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
-            Hint(resume, "At this time each day, a pause ends by itself, so a pause skips one night only.", 16, 72, inner, 40);
+            var resumeRow = Row(page, null, Pad, y += RowHeight);
+            nagAutoStartAt = AddStepper(resumeRow, Col - 128, 6, 128, 0, TimeWindow.MinutesPerDay, 15, TimeWindow.Format, wraps: true);
+            nagAutoStart = AddToggle(resumeRow, "Resume paused nags at", Col - 128 - 10);
+            Hint(page, "At this time each day, a pause ends by itself, so a pause skips one night only.", Pad, y + RowHeight + 6, Col, 36);
 
-            var reset = new Card { Text = "Reset", Bounds = new Rectangle(m, resume.Bottom + gap, col, 112) };
-            page.Controls.Add(reset);
-            resetButton = new FlatButton { Text = "Reset all settings to default", Bounds = new Rectangle(16, 32, 230, 32) };
+            y += RowHeight + 60;
+            SectionTitle(page, "Reset", Pad, y);
+            resetButton = new FlatButton { Text = "Reset all settings to default", Bounds = new Rectangle(Pad, y + SectionTitleHeight + 4, 230, 36) };
             resetButton.Click += (s, e) => ResetAll();
-            reset.Controls.Add(resetButton);
-            Hint(reset, "Sets every setting on every tab back to its default.", 16, 74, inner, 20);
-
-            settingsLockHint = Hint(page, "Nagging is on. Pause nags to change the auto-start or the nag lock, or to reset.", m, reset.Bottom + gap, col, 40);
+            page.Controls.Add(resetButton);
+            Hint(page, "Sets every setting on every page back to its default.", Pad, resetButton.Bottom + 8, Col, 20);
+            settingsLockHint = Hint(page, "Nagging is on. Pause nags to change the auto-start or the nag lock, or to reset.", Pad, resetButton.Bottom + 40, Col, 40);
             settingsLockHint.ForeColor = Theme.Amber;
 
-            var lockCard = new Card { Text = "Nag lock", Bounds = new Rectangle(right, 0, col, reset.Bottom) };
-            page.Controls.Add(lockCard);
-            nagLock = AddToggle(lockCard, "Retype a text to pause nags", 16, 28, inner);
-            Note(lockCard, "Text to retype", 16, 66, Theme.Muted);
-            nagLockWords = new Label { ForeColor = Theme.Muted, TextAlign = ContentAlignment.TopRight, Bounds = new Rectangle(col - 16 - 150, 66, 150, 20) };
-            lockCard.Controls.Add(nagLockWords);
+            y = PanelTop + SectionTitleHeight;
+            SectionTitle(page, "Nag lock", RightColumn, PanelTop);
+            nagLock = ToggleRow(page, "Retype a text to pause nags", RightColumn, y);
+            y += RowHeight + 12;
+            page.Controls.Add(new Label { Text = "Text to retype", ForeColor = Theme.Muted, Bounds = new Rectangle(RightColumn, y, 160, 20) });
+            nagLockWords = new Label { ForeColor = Theme.Muted, TextAlign = ContentAlignment.TopRight, Bounds = new Rectangle(RightColumn + Col - 150, y, 150, 20) };
+            page.Controls.Add(nagLockWords);
+            var box = new Surface { BackColor = Theme.Raised, Radius = 10, Padding = new Padding(12, 10, 4, 10), Bounds = new Rectangle(RightColumn, y + 26, Col, 300) };
             nagLockText = new CueTextBox
             {
-                Cue = PauseLock.DefaultText, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Field, ForeColor = Theme.Text,
-                BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(16, 90, inner, reset.Bottom - 90 - 64),
+                Cue = PauseLock.DefaultText, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Theme.Raised, ForeColor = Theme.Text,
+                BorderStyle = BorderStyle.None, Dock = DockStyle.Fill,
             };
             nagLockText.HandleCreated += (s, e) => Theme.DarkScrollBars(nagLockText.Handle);
             nagLockText.TextChanged += (s, e) =>
@@ -501,8 +507,40 @@ namespace MidnightManager
                 SaveSettings();
                 ShowLockWords();
             };
-            lockCard.Controls.Add(nagLockText);
-            Hint(lockCard, "Leave the box empty for the built-in text. Line breaks count as spaces.", 16, reset.Bottom - 56, inner, 40);
+            box.Controls.Add(nagLockText);
+            page.Controls.Add(box);
+            Hint(page, "Leave the box empty for the built-in text. Line breaks count as spaces.", RightColumn, box.Bottom + 8, Col, 40);
+        }
+
+        static Label SubtitleUnder(Control page, string title)
+        {
+            page.Controls.Add(new Label { Text = title, Font = Theme.Bold(18f), Bounds = new Rectangle(Pad, 14, PageWidth - 2 * Pad, 38) });
+            var line = new Label { ForeColor = Theme.Muted, AutoEllipsis = true, Bounds = new Rectangle(Pad, 52, PageWidth - 2 * Pad, 22) };
+            page.Controls.Add(line);
+            return line;
+        }
+
+        static void SectionTitle(Control page, string text, int x, int y) =>
+            page.Controls.Add(new Label { Text = text, Font = Theme.Bold(11f), TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(x, y, Col, SectionTitleHeight - 4) });
+
+        static Panel Row(Control page, string label, int x, int y, int labelWidth = 170)
+        {
+            var row = new Panel { Bounds = new Rectangle(x, y, Col, RowHeight) };
+            row.Controls.Add(new Label { BackColor = Theme.Line, Bounds = new Rectangle(0, RowHeight - 1, Col, 1) });
+            if (label != null)
+                row.Controls.Add(new Label { Text = label, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Bounds = new Rectangle(0, 0, labelWidth, RowHeight - 1) });
+            page.Controls.Add(row);
+            return row;
+        }
+
+        Toggle ToggleRow(Control page, string text, int x, int y) => AddToggle(Row(page, null, x, y), text, Col);
+
+        Toggle AddToggle(Panel row, string text, int width)
+        {
+            var toggle = new Toggle { Text = text, Bounds = new Rectangle(0, 0, width, RowHeight - 1) };
+            toggle.Changed += SettingChanged;
+            row.Controls.Add(toggle);
+            return toggle;
         }
 
         PaletteButton AddPalette(Control parent, Rectangle bounds, string tip, Func<string> current, Func<string> fallback, Action<string> choose)
@@ -552,23 +590,11 @@ namespace MidnightManager
             return item;
         }
 
-        static Label Note(Control parent, string text, int x, int y, Color? color = null)
-        {
-            var label = new Label { Text = text, ForeColor = color ?? Theme.Text, AutoSize = true, Location = new Point(x, y) };
-            parent.Controls.Add(label);
-            return label;
-        }
-
         static Label Hint(Control parent, string text, int x, int y, int width, int height)
         {
             var label = new Label { Text = text, ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(x, y, width, height) };
             parent.Controls.Add(label);
             return label;
-        }
-
-        static void Divider(Control parent, int x, int y, int width)
-        {
-            parent.Controls.Add(new Label { BackColor = Theme.Line, Bounds = new Rectangle(x, y, width, 1) });
         }
 
         static Label ValueLabel(Control parent, int x, int y, int width, int height)
@@ -578,20 +604,12 @@ namespace MidnightManager
             return label;
         }
 
-        Toggle AddToggle(Control parent, string text, int x, int y, int width)
-        {
-            var toggle = new Toggle { Text = text, Bounds = new Rectangle(x, y, width, 26) };
-            toggle.Changed += SettingChanged;
-            parent.Controls.Add(toggle);
-            return toggle;
-        }
-
         Stepper AddStepper(Control parent, int x, int y, int width, int min, int max, int step, Func<int, string> format, bool wraps = false,
             EventHandler changed = null)
         {
             var stepper = new Stepper
             {
-                Bounds = new Rectangle(x, y, width, 30), Font = Theme.Bold(9.5f),
+                Bounds = new Rectangle(x, y, width, 32), Font = Theme.Bold(9.5f),
                 Minimum = min, Maximum = max, Step = step, Format = format, Wraps = wraps,
             };
             stepper.Changed += changed ?? SettingChanged;
@@ -722,7 +740,7 @@ namespace MidnightManager
 
         bool ClearHistory(IWin32Window owner)
         {
-            // Nags can lock while the history window is open: auto-start ends the pause, or the nag window starts.
+            // Nags can lock while the history page is open: auto-start ends the pause, or the nag window starts.
             if (NagsLocked) return false;
             if (MessageBox.Show(owner, "Clear the record of your nights? Until new nights are recorded, the nags climb at the normal speed.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
@@ -735,10 +753,10 @@ namespace MidnightManager
         void ShowHistory()
         {
             var now = DateTime.Now;
-            string summary = "Full force starts at " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
+            historySummary.Text = habit.Text + ". Full force starts at "
+                + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes)
                 + (nights.Lateness(nagger.NightOf(now)).Count > 0 ? " due to history." : ".");
-            using (var dialog = new HistoryDialog(nights.History(nagger.NightOf(now)), summary, NagsLocked ? null : (Func<IWin32Window, bool>)ClearHistory))
-                dialog.ShowDialog(this);
+            historyView.Display(nights.History(nagger.NightOf(now)));
         }
 
         void UpdateHabit(DateTime now)
@@ -751,7 +769,7 @@ namespace MidnightManager
                 habit.Text = "No nights recorded yet";
                 return;
             }
-            habit.Text = HistoryDialog.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
+            habit.Text = HistoryView.DescribeLateness(lateness.Average()) + " on average over " + lateness.Count + (lateness.Count == 1 ? " night" : " nights");
         }
 
         void Apply()
@@ -783,7 +801,8 @@ namespace MidnightManager
             // ReadOnly, not Enabled: a disabled text box ignores BackColor and turns light grey.
             nagLockText.ReadOnly = locked;
             nagLockText.ForeColor = locked ? Theme.Dim : Theme.Text;
-            scheduleLockHint.Visible = settingsLockHint.Visible = locked;
+            scheduleLockHint.Visible = settingsLockHint.Visible = historyLockHint.Visible = locked;
+            historyClear.Enabled = !locked;
             pauseButton.Enabled = pauseItem.Enabled = settings.Nag;
             pauseButton.Text = pauseItem.Text = nagPaused ? "Resume nags" : "Pause nags";
             quitItem.Enabled = !locked;
@@ -794,7 +813,7 @@ namespace MidnightManager
             tierVolumeValue.Text = settings.NagVolumes[tier] + " %";
             tierVolume.Enabled = tierSoundPreview.Enabled = settings.NagSounds[tier] != Settings.NoSound;
             bool relentless = tier == (int)NagTier.Relentless;
-            tierIntervalNote.Visible = tierInterval.Visible = tierAlertNote.Visible = tierAlert.Visible = !relentless;
+            tierIntervalRow.Visible = tierAlertRow.Visible = !relentless;
             relentlessHint.Visible = relentless;
             tierBannerColor.Visible = !relentless && settings.NagBanners[tier];
             tierText.Visible = !relentless && TierAlerts.Any(alert => alert[tier]);
@@ -1295,15 +1314,6 @@ namespace MidnightManager
         /// <summary>The per-tier on/off lists, in <see cref="AlertNames"/> order.</summary>
         bool[][] TierAlerts => new[] { settings.NagNotifications, settings.NagBanners, settings.NagSoftFullScreens, settings.NagFullScreens };
 
-        string Describe(NagTier tier)
-        {
-            var alerts = TierAlerts;
-            var parts = tier == NagTier.Relentless ? new List<string> { "Sleep countdown" } : AlertNames.Where((name, alert) => alerts[alert][(int)tier]).ToList();
-            int sound = settings.NagSounds[(int)tier];
-            if (sound != Settings.NoSound) parts.Add(Sounds.Name(sound, settings.NagSoundFiles[(int)tier]));
-            return parts.Count > 0 ? string.Join(" + ", parts) : "Nothing";
-        }
-
         void ShowCounter(DateTime now)
         {
             if (!settings.NagCounter || !NagActive(now) || editingCounter)
@@ -1352,17 +1362,14 @@ namespace MidnightManager
                     : minutes <= 1 ? "Next nag within a minute." : "Next nag in " + minutes + " min.";
             }
 
-            rampStart.Text = TimeWindow.Format(settings.NagFrom) + " start";
-            rampEnd.Text = "full force " + TimeWindow.Format(settings.NagFrom + (int)nagger.TierOffset(NagTier.Relentless).TotalMinutes);
             var windowLength = TimeWindow.Length(settings.NagFrom, settings.NagTo);
-            for (int i = 0; i < tierRows.Length; i++)
+            var times = new string[4];
+            for (int i = 0; i < times.Length; i++)
             {
-                var tier = (NagTier)i;
-                var offset = nagger.TierOffset(tier);
-                string time = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
-                string detail = Describe(tier) + (tier == NagTier.Relentless ? "" : ", every " + settings.NagIntervals[i] + " min");
-                tierRows[i].Display(tier.ToString(), time, detail, Theme.TierColor(tier), i != tierTabs.Selected);
+                var offset = nagger.TierOffset((NagTier)i);
+                times[i] = offset < windowLength ? "from " + TimeWindow.Format(settings.NagFrom + (int)offset.TotalMinutes) : "not reached";
             }
+            tierTimes.Display(times, tierTabs.Selected);
         }
 
         string SleepStatus(DateTime now) =>

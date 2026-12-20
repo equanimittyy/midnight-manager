@@ -47,10 +47,10 @@ namespace MidnightManager
 
             Controls.Add(new Label { Text = instruction, Bounds = new Rectangle(18, 16, 484, 20) });
 
-            var frame = new Panel { BackColor = Theme.Field, Padding = new Padding(8), Bounds = new Rectangle(18, 44, 484, 150) };
+            var frame = new Panel { BackColor = Theme.Raised, Padding = new Padding(8), Bounds = new Rectangle(18, 44, 484, 150) };
             shown = new RichTextBox
             {
-                ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.Field, ForeColor = Theme.Muted,
+                ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.Raised, ForeColor = Theme.Muted,
                 Font = Theme.Regular(10.5f), ScrollBars = RichTextBoxScrollBars.Vertical, TabStop = false, Dock = DockStyle.Fill, Text = target,
             };
             frame.Controls.Add(shown);
@@ -59,7 +59,7 @@ namespace MidnightManager
             typed = new TextBox
             {
                 Multiline = true, ScrollBars = ScrollBars.Vertical, ShortcutsEnabled = false,
-                BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Raised, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
                 Font = Theme.Regular(10.5f), Bounds = new Rectangle(18, 206, 484, 150),
             };
             typed.TextChanged += (s, e) => Check();
@@ -91,7 +91,7 @@ namespace MidnightManager
             SendMessage(shown.Handle, SetRedraw, IntPtr.Zero, IntPtr.Zero);
             shown.SelectAll();
             shown.SelectionColor = Theme.Muted;
-            shown.SelectionBackColor = Theme.Field;
+            shown.SelectionBackColor = Theme.Raised;
             shown.Select(0, matched);
             shown.SelectionColor = Theme.Green;
             if (typo && matched < target.Length)

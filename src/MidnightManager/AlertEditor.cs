@@ -52,7 +52,7 @@ namespace MidnightManager
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = caption;
             Font = Theme.Regular(9.5f);
-            BackColor = Theme.Card;
+            BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
@@ -140,7 +140,7 @@ namespace MidnightManager
             var box = new TextBox
             {
                 MaxLength = maxLength, Bounds = new Rectangle(18, y, 404, 28),
-                BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Raised, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
             };
             Controls.Add(box);
             return box;

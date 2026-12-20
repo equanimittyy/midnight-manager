@@ -20,14 +20,23 @@ The design reference for the quiet-hours behavior is [QuietGuard](https://github
 
 ## Window
 
-The look follows CPU-Z: flat, square, and solid. The palette is a moonlit night: a dark navy window, and one pale moonlight-blue accent (`Theme.Accent`) with dark text on it. Every control has square corners, and the windows have square corners on Windows 11 (`Theme.StyleWindow`).
+The look is the plain dark style of a video site: flat surfaces, rows instead of framed boxes, and pill-shaped controls. Windows 11 gives the windows round corners, and `Theme.StyleWindow` gives them a dark title bar.
 
-- **Accent bar.** One solid bar in the accent colour (`Theme.Accent`) at the top holds the tabs "Quiet hours", "Bedtime", and "Settings" (`TabStrip` with `OnBar`). The selected tab has the window colour, so it joins the page below it. The other tabs have dark text.
-- **Cards.** Each group of controls is a `Card`: a square frame with its caption in the top edge, like a group box.
-- **Status bar.** The bar at the bottom shows the version, the status text with a square colour marker, the test button of the open tab ("Test alert" or "Test nag"), and the pause button.
-- **Controls.** Switches are square check boxes (`Toggle`). A primary button, a selected tab, a checked box, and the filled part of a slider have a solid accent fill. The state of tonight's nags, such as "Nagging", is a square tag with a solid fill (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text of the same size as the level, to the left of it. The level sits at the right end of the line, so the state has the rest of the line. A state too long for that room, such as "No microphone", is drawn smaller.
+| Token | Value | Use |
+|---|---|---|
+| `Background` | `#0F0F0F` | The window and the menu |
+| `Surface` | `#1A1A1A` | The panel at the top of a page, the dialogs, and the drop-down lists |
+| `Raised` | `#272727` | Buttons, steppers, drop-downs, tab groups, and the selected menu item |
+| `Line` | `#272727` | The line under each row |
+| `Track` | `#3F3F3F` | The empty part of a slider, and a switch that is off |
+| `Text` | `#F1F1F1` | Text, and the fill of the primary button and of the selected tab |
+| `Muted` | `#AAAAAA` | Hints, the line under a page title, and the status text |
+| `Accent` | `#F2C14E` | A switch that is on, a checked box, and the filled part of a slider. It is the gold of the app mark. |
 
-All edges are 1 px and filled, not stroked (`Theme.Box`), so they stay sharp under anti-aliasing.
+- **Menu.** The menu on the left (`SideMenu`) has the app mark and the name at the top, the pages Bedtime, Quiet hours, History, and Settings, and the version at the bottom. The window opens on Bedtime.
+- **Pages.** Each page has a title, and one line of text under it. Bedtime and Quiet hours have a panel (`Surface`) at the top with the live state, and two columns of sections under it. Each section has a title and rows: the label at the left, the control at the right, and a thin line under the row.
+- **Status bar.** The bar at the bottom shows the status text with a round colour dot, the test button of the open page ("Test nag" on Bedtime, "Test alert" on Quiet hours), and the pause button.
+- **Controls.** Buttons, steppers, and drop-downs are pills. The primary button has a light fill and dark text. A switch (`Toggle`) is round and sits at the right end of its row. A group of tabs (`TabStrip`) is one pill, and the selected tab has a light fill. The state of tonight's nags, such as "Nagging", is a pill tag (`Theme.DrawTag`). The state of the live level, such as "Quiet" or "Too loud", is coloured text of the same size as the level, to the left of it. The level sits at the right end of the line, so the state has the rest of the line. A state too long for that room, such as "No microphone", is drawn smaller.
 
 ## Quiet hours
 
@@ -40,7 +49,7 @@ The microphone path has four steps:
 The pause starts when the previous alert ends, not when it starts. The app tells the detector how long one alert lasts: the longest of the banner's full run, the selected sound, 5 seconds for a Windows notification, and the soft cover's full run. So alerts never overlap, even when "Alert after" and "Pause between alerts" are both 0 seconds. The "Full screen" cover has no set length, so while it is on screen, the detector does not count. The next alert can come only after the cover closes and the pause has passed.
 4. `MainForm.Alert` shows any combination of a Windows notification, the banner, and one of the two [full-screen covers](#full-screen-covers), and plays the sound, as the user selected. The user picks the alerts in the checkable "Alert" dropdown, as for a nag tier. The user can also pick the banner colour (a soft red, `#B0343C`, by default). In the [alert editor](#alert-editor), the user can set a title, a message, and a position for each alert, a text colour and a text opacity for the banner and each cover, and the opacity of each cover. Custom text replaces that alert's built-in text (`LoudDefaults` in `MainForm`).
 
-The "Warn me when I'm loud" switch, at the top of the Rules card, turns quiet hours on and off. It is on by default.
+The "Warn me when I'm loud" switch, at the top of the Rules section on the Quiet hours page, turns quiet hours on and off. It is on by default.
 
 The microphone is open only when quiet hours are active or when the window is visible. The window needs the live level so that the user can set the threshold. If the microphone fails to open or stops sending buffers for 3 seconds, the app shows "No microphone" and tries again every 10 seconds.
 
@@ -48,16 +57,16 @@ When Windows privacy settings block desktop apps from the microphone, capture st
 
 ## Bedtime nagging
 
-Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime tab. The user can turn it off only while nags are paused or outside the nag window (see [Pause and nag lock](#pause-and-nag-lock)).
+Bedtime nagging is off by default. The user turns it on with the "Nag me to go to bed" switch on the Bedtime page. The user can turn it off only while nags are paused or outside the nag window (see [Pause and nag lock](#pause-and-nag-lock)).
 
-`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime tab: "Start nagging" (8:00 PM by default), "Ideal bedtime" (9:00 PM), and "Stop nagging at" (5:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
+`NagScheduler` and `NagLadder` (`src/MidnightManager.Core/Nagging.cs`) decide when to nag and how hard. The user sets three times on the Bedtime page: "Start nagging" (8:00 PM by default), "Ideal bedtime" (9:00 PM), and "Stop nagging at" (5:00 AM). The ideal bedtime is always inside the window from the start time to the stop time. If a change puts it outside the window, it moves to the start time.
 
 - **Intensity** goes linearly from 0 at the start time to 1/3 at the ideal bedtime. It then goes linearly from 1/3 to 1 ("full force") over the ramp, and it stays at 1 until the stop time.
 - **Tier** is one of four. The Gentle tier is the wind-down before the ideal bedtime. The Firm tier starts at the ideal bedtime, the Harsh tier starts halfway through the ramp, and the Relentless tier starts at the end of the ramp. If the start time and the ideal bedtime are the same, there is no Gentle phase.
-- **Gap** to the next nag is the interval of the current tier. The user sets it for each tier except Relentless with the "Every" stepper on the Bedtime tab, in whole minutes, at least 1 minute (30, 15, and 6 minutes by default). Like the quiet-hours timing steppers, it takes a typed value on a double-click. A new tier nags at once, so the first nag of each tier comes at the tier's start time instead of at the end of the previous tier's longer gap. The "next nag" time in the window is therefore exact.
+- **Gap** to the next nag is the interval of the current tier. The user sets it for each tier except Relentless with the "Every" stepper on the Bedtime page, in whole minutes, at least 1 minute (30, 15, and 6 minutes by default). Like the quiet-hours timing steppers, it takes a typed value on a double-click. A new tier nags at once, so the first nag of each tier comes at the tier's start time instead of at the end of the previous tier's longer gap. The "next nag" time in the window is therefore exact.
 - **Ramp** comes from the user's recent nights, from 30 minutes to 4 hours (see [Habit](#habit)). The user does not set it.
 
-The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime tab, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier also has its own title, message, and position for each of its alerts, its own text colour and text opacity for the banner and each cover, and its own opacity for each cover, in the same [alert editor](#alert-editor). So the notification, the banner, and the cover can show different text. The Relentless tier is different: its only alert is the [sleep countdown](#sleep-countdown).
+The clock and the habit decide when each tier starts. The user decides how often and how each tier nags: on the Bedtime page, each tier has its interval, its alerts (any combination of a Windows notification, a banner, and one of the two [full-screen covers](#full-screen-covers), or none of them), a sound (none, one of the six built-in sounds, or a file of the user's own, see [Sounds](#sounds)), and a volume. A tier that shows a banner also has a banner colour. If a tier shows both a banner and the cover, the banner shows on top of the cover. Each tier also has its own title, message, and position for each of its alerts, its own text colour and text opacity for the banner and each cover, and its own opacity for each cover, in the same [alert editor](#alert-editor). So the notification, the banner, and the cover can show different text. The Relentless tier is different: its only alert is the [sleep countdown](#sleep-countdown).
 
 The app shows every clock time in 12-hour form with AM or PM (`TimeWindow.Format`), for example 11:05 PM. In custom text, `{time}` shows the clock time. Empty custom text means the built-in text. A banner stays for 4 seconds in the Gentle tier and 2 seconds longer in each later tier. A click on a banner hides it at once. The banner never takes focus, so the click does not take focus from the app below it.
 
@@ -81,7 +90,7 @@ These rules protect the user and the people near them:
 
 ### Overtime counter
 
-The "Overtime counter" switch, under the "Nag me to go to bed" switch in the Schedule card, shows a small counter (`OvertimeCounter`) on the screen, in the top-right corner by default. The switch is on by default. The counter shows only while nags are active: nagging is on, nags are not paused, and the time is inside the nag window.
+The "Overtime counter" switch, under the "Nag me to go to bed" switch in the Schedule section, shows a small counter (`OvertimeCounter`) on the screen, in the top-right corner by default. The switch is on by default. The counter shows only while nags are active: nagging is on, nags are not paused, and the time is inside the nag window.
 
 - Before the ideal bedtime, the counter shows the time that is left, for example "Bedtime in 42 min", in white. It rounds up, so it never shows 0 minutes while the ideal bedtime is still ahead.
 - From the ideal bedtime, it shows the time past the ideal bedtime, for example "1 h 12 min past bedtime", in bright red (`#FF3B30`).
@@ -100,20 +109,20 @@ The text button next to the switch opens `CounterEditor`, a small panel at the b
 - **Sleep gap.** After an idle gap of 3 hours or more that starts at or after the start time, the night is closed, and later input does not change it. So a user who goes to bed at 1:00 AM and uses the PC at 5:00 AM gets 1:00 AM. A gap that starts before the start time is a break in the evening, not sleep. The stored bedtime is always the latest input, so a new input 3 hours or more after it proves the gap, even after a restart or while the PC sleeps.
 - **Killed night.** If the app was killed while nags were locked, the next start moves that night's bedtime to its stop time (`NightLog.MarkKilled`). The app sees no input after a kill, so without this the time of the kill would count as the bedtime, and the kill would make the next nights gentler. See [Process and startup](#process-and-startup).
 - **Lateness** of a night is the observed bedtime minus that night's ideal bedtime, in minutes, limited to that night's window. An idle evening counts as in bed at the start time. Because each night keeps its own schedule, a later change to the schedule does not change how late past nights were.
-- **Grace.** A night up to 30 minutes past its ideal bedtime counts as on time, so it costs nothing (`NightLog.Graced`). A later night counts its full lateness, not only the minutes past the grace, so the grace rewards near-on-time nights only. The history window and the habit line still show the real lateness.
+- **Grace.** A night up to 30 minutes past its ideal bedtime counts as on time, so it costs nothing (`NightLog.Graced`). A later night counts its full lateness, not only the minutes past the grace, so the grace rewards near-on-time nights only. The History page and the line under the Bedtime title still show the real lateness.
 - **Few nights.** Until 7 nights are recorded in the 30 nights before tonight, each mean of the habit counts the missing nights as on time (`NightLog.HabitMean`). This applies to the ramp and the improvement bonus. So one late night with no history behind it does not read as a late habit: a night 3 hours late, alone, counts as a mean of about 26 minutes.
 - **Cost** of a late night is its lateness multiplied by 2 × the "Harshness" slider (0 % to 100 %, 50 % by default). An early night always gives back 1 minute for each early minute. The cost is applied to each night before the mean, so at a high harshness a late night outweighs an early night of the same size.
-- **Ramp** is 2 hours minus the mean cost of the recorded nights in the 30 calendar nights before tonight, limited to the range from 30 minutes to 4 hours, plus the improvement bonus. With no recorded nights, the ramp is 2 hours. Tonight is not included, so the ladder times stay the same for the whole night.
+- **Ramp** is 2 hours minus the mean cost of the recorded nights in the 30 calendar nights before tonight, limited to the range from 30 minutes to 4 hours, plus the improvement bonus. With no recorded nights, the ramp is 2 hours. Tonight is not included, so the tier times stay the same for the whole night.
 - **Improvement bonus** (`NightLog.Improvement`) is the number of minutes by which last night was earlier than the mean lateness of the 30 calendar nights before it. Harshness does not change it. It is added after the 30-minute limit, and the total ramp is at most 4 hours. So a night that is still past the ideal bedtime, but earlier than usual, gives a gentler next night, even when the habit holds the ramp at 30 minutes. If last night has no record, or if it was not earlier than that mean, there is no bonus.
 - **The bonus rewards a change, not a level.** If the user keeps the new bedtime, the mean catches up within 30 nights and the bonus goes back to 0. From then on, only the cost of the new bedtime sets the ramp.
 
 A night with no record, because the PC was off or asleep for the whole window, does not make the ramp harder or softer, because the app cannot tell whether the user was in bed. The only exception is the [few nights](#habit) rule, while fewer than 7 nights are recorded. Time without input counts as time in bed, so a user who watches a video without touching the keyboard or mouse gets an earlier observed bedtime than the real one.
 
-The Ladder card has one box for each tier, filled with the colour of that tier. The box of the selected tier stays bright, and the boxes of the other three tiers are dimmed. A click on a box, or on a tier tab in the Tiers card, selects that tier and shows its settings. The play button next to a box shows that tier's nag.
+The "Tonight" panel at the top of the Bedtime page shows the state of tonight's nags, the next nag, a bar of the tiers that fills as the night goes on, and the start time of each tier (`TierTimes`). The tier selected in the Tiers section has a raised background. A click on a tier, or on a tab of the Tiers section, selects that tier and shows its settings. "Test nag" shows the nag of the selected tier.
 
-The first line of the Ladder card shows the mean lateness and the number of recorded nights. Right-clicking it offers "Clear history", which asks the user to confirm. It is disabled while nags are [locked](#pause-and-nag-lock).
+The line under the Bedtime title shows the mean lateness and the number of recorded nights. A click on it opens the History page.
 
-Clicking it opens the history window (`HistoryDialog`). The window has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". A night on which nags were paused shows "Paused". Nights older than the 30 that set the ramp are dimmed. The window also has a "Clear history" button.
+The History page (`HistoryView`) has one row for each calendar night, newest first, back to the oldest stored night. Each row shows the date, the observed bedtime, the minutes late or early, that night's ideal bedtime, and a bar left (early, green) or right (late: amber up to 60 minutes, red beyond) of the ideal bedtime. The bar reaches its end at 3 hours. A night with no record shows "No record". A night on which nags were paused shows "Paused". Nights older than the 30 that set the ramp are dimmed. The line under the title shows the mean lateness and the time at which full force starts. The "Clear history" button asks the user to confirm. It is disabled while nags are [locked](#pause-and-nag-lock).
 
 ### Pause and nag lock
 
@@ -121,24 +130,24 @@ The pause button in the status bar, and the pause item in the tray menu, pause n
 
 While the nag lock is on and nags are locked (see **Locked state** below), the user must retype the nag lock text in `TypingDialog` to pause. Otherwise, the pause button pauses at once. The dialog shows the text, and the part typed correctly turns green. The first typo turns red, and so does the word counter under the box. The counter counts only the words that are typed in full. Typing then stops until the user deletes the typo with Backspace, so a long text stays possible to finish. "Pause nags" is enabled only when the whole text matches (`PauseLock`). The shown text scrolls so that the line being typed is the top line, and it stops when the last line is in view. The comparison is exact, except that each run of white space counts as one space. Paste is off. To resume, the user clicks the button again, with no text.
 
-The Nag lock card on the Settings tab turns the lock on and off (off by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
+The Nag lock section on the Settings page turns the lock on and off (off by default) and holds the text. Empty text means the built-in text, which has about 100 words. The box shows the built-in text greyed out while it is empty (`CueTextBox`), as the boxes of the [alert editor](#alert-editor) do. The text keeps no line breaks, because the settings file has one line for each value.
 
 **Locked state.** Nags are locked while nags are active: nagging is on, nags are not paused, and the time is inside the nag window (`MainForm.NagsLocked`). Outside the nag window, nothing is locked, so the user can set up the app in the day without the lock text. `MainForm.Tick` enables and disables the controls below when the window starts and ends. "Reset all settings to default" and "Clear history" check the lock again after the user confirms, because the window can start while the question is open. Each way to stop the nags then waits for a pause, so it costs the lock text while the lock is on. While nags are locked, these controls are disabled, and an amber hint tells the user to pause nags first:
 
 - the "Nag me to go to bed" switch, so nagging turns off only after a pause,
 - the start time, the ideal bedtime, and the stop time,
-- every control of the Auto-start and Nag lock cards,
+- "Resume paused nags at" and its time, and every control of the Nag lock section,
 - "Reset all settings to default",
-- "Clear history", in the Ladder card's menu and in the history window, because a late habit brings the harsh tiers sooner,
+- "Clear history" on the History page, because a late habit brings the harsh tiers sooner,
 - "Quit" in the tray menu.
 
 The tier settings and the harshness stay free.
 
-**Auto-start.** The Auto-start card on the Settings tab has "Resume paused nags at" and a time (on and 9:00 AM by default). A pause ends at the first such time after the pause started (`TimeWindow.NextAt`), so a pause skips one night only. With auto-start off, a pause lasts until the user resumes.
+**Auto-start.** The Startup section on the Settings page has "Resume paused nags at" and a time (on and 9:00 AM by default). A pause ends at the first such time after the pause started (`TimeWindow.NextAt`), so a pause skips one night only. With auto-start off, a pause lasts until the user resumes.
 
 The pause itself is kept in memory only, so a restart of the app resumes nags. Turning nagging off ends a pause, so nagging that is turned on again is not paused.
 
-A night counts as paused when nags were paused at some time inside that night's nag window (`NightLog.MarkPaused`). The mark is stored with the night's bedtime in `nights.txt`, and "Clear history" removes it with the rest of the record. The history window shows "Paused" in the row of each paused night. A paused night still counts in the habit, so a late paused night brings the harsh tiers sooner on the next nights.
+A night counts as paused when nags were paused at some time inside that night's nag window (`NightLog.MarkPaused`). The mark is stored with the night's bedtime in `nights.txt`, and "Clear history" removes it with the rest of the record. The History page shows "Paused" in the row of each paused night. A paused night still counts in the habit, so a late paused night brings the harsh tiers sooner on the next nights.
 
 ### Sleep countdown
 
@@ -150,9 +159,9 @@ In the Relentless tier, the only alert is the sleep panel (`SleepPanel`). When i
 - **Wake.** No wake code is necessary. Outside the extra time, the panel opens at the first use of the PC, under the same rules as a nag: input in the last 10 seconds, and the desktop not hidden. Waking the PC is a use, and so is signing in after a lock. An offer that the user did not take stays for the next panel. After the second extra time, each panel only counts down, until the stop time. A user who watches a video without input gets no panel until the next input.
 - **Nags stop.** The panel closes without a sleep when nags stop: the user pauses nags, nagging turns off, or the stop time comes. A pause costs only the [lock text](#pause-and-nag-lock). With the nag lock on, 60 seconds is too short to type the lock text, so a pause must come before the countdown.
 - **Restart.** `sleep.txt` keeps the time at which the extra time ends and the number of extra times taken (see [Settings](#settings)). So a restart of the app or of the PC gives no new extra time.
-- **Tests.** "Test nag" and the play button of the Relentless box show the panel with "Test: the PC will not sleep". A test panel gives no extra time and does not sleep the PC. A test does not replace a real panel, but a real panel replaces a test panel, so a test cannot hold off the sleep.
+- **Tests.** "Test nag", with the Relentless tier selected, shows the panel with "Test: the PC will not sleep". A test panel gives no extra time and does not sleep the PC. A test does not replace a real panel, but a real panel replaces a test panel, so a test cannot hold off the sleep.
 
-The Relentless tab of the Tiers card has only the sound and the volume, and a line that explains the panel. The interval, the alerts, and the alert texts of the Relentless tier are not used, but the per-tier settings keep four values, so the settings file stays the same. In the Relentless tier, the Nag status card shows the sleep time instead of the next nag, for example "The PC sleeps at 11:30 PM."
+The Relentless tab of the Tiers section has only the sound and the volume, and a line that explains the panel. The interval, the alerts, and the alert texts of the Relentless tier are not used, but the per-tier settings keep four values, so the settings file stays the same. In the Relentless tier, the "Tonight" panel shows the sleep time instead of the next nag, for example "The PC sleeps at 11:30 PM."
 
 ## Full-screen covers
 
@@ -217,9 +226,9 @@ If the file is gone or Windows can no longer play it, the app plays the built-in
 
 The settings file is `%APPDATA%\Midnight Manager\settings.ini`. It has one `Name=value` line for each public field of `Settings`. A missing line, an unknown line, or a line that does not parse gets the default value. Values out of range are clamped. The uninstaller does not delete this file, so a reinstall keeps the user's settings.
 
-The "Reset all settings to default" button, on the Settings tab, asks the user to confirm and then replaces every value in this file with its default. It is disabled while nags are [locked](#pause-and-nag-lock). It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
+The "Reset all settings to default" button, on the Settings page, asks the user to confirm and then replaces every value in this file with its default. It is disabled while nags are [locked](#pause-and-nag-lock). It does not change the "Start with Windows" switch, because that switch is the registry `Run` value (see [Process and startup](#process-and-startup)), not a value in this file.
 
-The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00,paused`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The last value, `paused`, is there only for a night on which nags were paused (see [Pause and nag lock](#pause-and-nag-lock)). The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the history window can show about 3 months while the ramp uses only the last 30. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, the stop times of [killed nights](#habit), and pause marks, and it stays on the PC. "Reset all settings to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
+The history of observed bedtimes is `%APPDATA%\Midnight Manager\nights.txt` (see [Habit](#habit)). It has one line for each night, for example `2026-11-28=2026-11-29 01:42,22:00,23:00,06:00,paused`: the date on which the night's window starts, then the observed bedtime to the minute, then that night's start time, ideal bedtime, and stop time. The last value, `paused`, is there only for a night on which nags were paused (see [Pause and nag lock](#pause-and-nag-lock)). The app writes the file when tonight's observed bedtime changes, so at most once a minute. A new night removes the nights older than 90 nights, so the History page can show about 3 months while the ramp uses only the last 30. A line that does not parse is skipped, and so is a line in the first format, which had no schedule. The file holds only input times, the stop times of [killed nights](#habit), and pause marks, and it stays on the PC. "Reset all settings to default" does not clear it, because the history is a record, not a setting. The uninstaller does not delete it, like the settings file.
 
 The state of tonight's [sleep countdown](#sleep-countdown) is `%APPDATA%\Midnight Manager\sleep.txt`. It has one line, for example `2026-12-21=2026-12-21 23:30:37,1`: the date on which the night's window starts, the time at which the extra time ends, and the number of extra times taken. The app writes it each time that the user takes extra time. It deletes the file when the night ends, and at start it ignores and deletes a file from another night. So the file holds only tonight's extra time, and it stays on the PC.
 
@@ -252,7 +261,7 @@ The sound files are not byte-identical to SFX Kit. Each one was converted from 2
   - Windows does not tell a process when a request to end or suspend it is refused. So the app cannot report those attempts. The tool that tried shows "Access is denied".
   - An admin can still end the app from an elevated Task Manager or `taskkill`, because the debug privilege skips the access list. A per-user app without admin rights cannot prevent this. The access list also stops a standard user from ending the app if it hangs while nags are locked. Sign-out still ends it.
   - While nags are locked, `%APPDATA%\Midnight Manager\locked.txt` holds the date on which tonight's nag window starts. The app deletes the file when the lock ends, and when it closes at sign-out or shutdown. So a file found at the next start means a kill, and that night counts as a [killed night](#habit). A power cut, a hard reset, or a crash of the app while nags are locked also leaves the file, so that night counts as killed too.
-- **Autostart.** The app uses the per-user `Run` registry value `Midnight Manager`, with the command `"<path>\MidnightManager.exe" /background`. The `/background` switch starts the app with the window hidden. The "Start with Windows" switch is on the Settings tab.
+- **Autostart.** The app uses the per-user `Run` registry value `Midnight Manager`, with the command `"<path>\MidnightManager.exe" /background`. The `/background` switch starts the app with the window hidden. The "Start with Windows" switch is on the Settings page.
 
 ## Installer
 

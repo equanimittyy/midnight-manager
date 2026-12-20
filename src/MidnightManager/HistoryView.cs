@@ -8,92 +8,50 @@ using MidnightManager.Core;
 namespace MidnightManager
 {
     /// <summary>One row for each calendar night, newest first, with a bar left (early) or right (late) of that night's ideal bedtime.</summary>
-    sealed class HistoryDialog : Form
+    sealed class HistoryView : Panel
     {
-        const int RowHeight = 30;
+        const int RowHeight = 30, HeaderHeight = 22;
         readonly Panel list;
+        readonly Label ideal;
 
-        public HistoryDialog(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> nights, string summary,
-            Func<IWin32Window, bool> clear)
+        public HistoryView(Rectangle bounds)
         {
-            SuspendLayout();
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "Bedtime history";
-            Font = Theme.Regular(9.5f);
-            BackColor = Theme.Card;
-            ForeColor = Theme.Text;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
-            KeyPreview = true;
-
-            Controls.Add(new Label { Text = summary, Bounds = new Rectangle(18, 16, 564, 20) });
+            Bounds = bounds;
             Controls.Add(new Label
             {
-                Text = "Dimmed nights are too old to count.",
-                ForeColor = Theme.Muted, Font = Theme.Regular(8.75f), Bounds = new Rectangle(18, 40, 564, 18),
+                Text = "Dimmed nights are too old to count.", ForeColor = Theme.Muted, Font = Theme.Regular(8.75f),
+                TextAlign = ContentAlignment.BottomLeft, Bounds = new Rectangle(0, 0, Width / 2, HeaderHeight),
             });
-
-            list = new Panel { AutoScroll = true, Bounds = new Rectangle(12, 88, 576, 360) };
-            int width = list.Width - SystemInformation.VerticalScrollBarWidth;
-            int center = list.Left + NightRow.BarCenter(width);
-            Controls.Add(new Label
+            list = new Panel { AutoScroll = true, Bounds = new Rectangle(0, HeaderHeight + 6, Width, Height - HeaderHeight - 6) };
+            list.HandleCreated += (s, e) => Theme.DarkScrollBars(list.Handle);
+            ideal = new Label
             {
                 Text = "IDEAL BEDTIME", Font = Theme.Bold(7.5f), ForeColor = Theme.Dim, TextAlign = ContentAlignment.BottomCenter,
-                Bounds = new Rectangle(center - 60, 66, 120, 18),
-            });
+                Bounds = new Rectangle(0, 0, 120, HeaderHeight),
+            };
+            Controls.Add(ideal);
+            Controls.Add(list);
+        }
+
+        /// <summary>The rows come after the window scaled its controls to the screen, so they scale themselves.</summary>
+        public void Display(List<(DateTime Date, DateTime? Bedtime, int? IdealMinute, double? Lateness, bool Paused)> nights)
+        {
+            list.SuspendLayout();
+            while (list.Controls.Count > 0) list.Controls[0].Dispose();
+            list.AutoScrollPosition = Point.Empty;
+            int width = list.Width - SystemInformation.VerticalScrollBarWidth, height = (int)(RowHeight * Theme.Scale);
+            ideal.Left = list.Left + NightRow.BarCenter(width) - ideal.Width / 2;
             for (int i = 0; i < nights.Count; i++)
-                list.Controls.Add(new NightRow(nights[i], i >= NightLog.MemoryNights) { Bounds = new Rectangle(0, i * RowHeight, width, RowHeight) });
+                list.Controls.Add(new NightRow(nights[i], i >= NightLog.MemoryNights) { Bounds = new Rectangle(0, i * height, width, height) });
             if (nights.Count == 0)
                 list.Controls.Add(new Label { Text = "No nights recorded yet.", ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill });
-            Controls.Add(list);
-
-            var clearButton = new FlatButton { Text = "Clear history", Enabled = clear != null, Bounds = new Rectangle(18, 462, 130, 36) };
-            clearButton.Click += (s, e) => { if (clear(this)) Close(); };
-            if (clear == null)
-                Controls.Add(new Label
-                {
-                    Text = "Pause nags to clear the history.", ForeColor = Theme.Amber, TextAlign = ContentAlignment.MiddleLeft,
-                    Bounds = new Rectangle(160, 462, 290, 36),
-                });
-            var close = new FlatButton { Text = "Close", Primary = true, Font = Theme.Bold(10f), Bounds = new Rectangle(462, 462, 120, 36) };
-            close.Click += (s, e) => Close();
-            Controls.Add(clearButton);
-            Controls.Add(close);
-
-            ClientSize = new Size(600, 516);
-            ResumeLayout(false);
-            PerformLayout();
+            list.ResumeLayout();
         }
 
         public static string DescribeLateness(double minutes)
         {
             int rounded = (int)Math.Round(minutes);
             return rounded == 0 ? "On time" : Math.Abs(rounded) + (rounded > 0 ? " min late" : " min early");
-        }
-
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            Theme.StyleWindow(Handle);
-            Theme.DarkScrollBars(list.Handle);
-        }
-
-        /// <summary>A wheel turn over the labels or buttons reaches the form, not the list, so the form scrolls the list.</summary>
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            base.OnMouseWheel(e);
-            list.AutoScrollPosition = new Point(0, -list.AutoScrollPosition.Y - e.Delta / 120 * RowHeight * 3);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-            if (e.KeyCode != Keys.Escape) return;
-            e.SuppressKeyPress = true;
-            Close();
         }
     }
 
@@ -126,7 +84,7 @@ namespace MidnightManager
             if (night.Bedtime != null)
             {
                 Write(g, TimeWindow.Format((int)night.Bedtime.Value.TimeOfDay.TotalMinutes), font, Column(0.18f, 0.31f), text, flags);
-                Write(g, HistoryDialog.DescribeLateness(night.Lateness.Value), font, Column(0.32f, 0.46f), detail, flags);
+                Write(g, HistoryView.DescribeLateness(night.Lateness.Value), font, Column(0.32f, 0.46f), detail, flags);
                 Write(g, "vs " + TimeWindow.Format(night.IdealMinute.Value), font, Column(0.47f, 0.60f), Theme.Dim, flags);
                 if (night.Paused) Write(g, "Paused", font, Column(0.61f, 0.71f), old ? Theme.Dim : Theme.Amber, flags);
             }

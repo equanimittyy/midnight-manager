@@ -33,7 +33,7 @@ namespace MidnightManager
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Midnight Manager";
             Font = Theme.Regular(9.5f);
-            BackColor = Theme.Card;
+            BackColor = Theme.Surface;
             ForeColor = Theme.Text;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
