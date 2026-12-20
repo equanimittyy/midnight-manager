@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -13,6 +14,9 @@ namespace MidnightManager
         static readonly string DataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Midnight Manager");
         static readonly string SettingsPath = Path.Combine(DataFolder, "settings.ini");
         static readonly string NightsPath = Path.Combine(DataFolder, "nights.txt");
+        // Holds tonight's date only while nags are locked, and a clean exit deletes it, so one found at start means a kill.
+        static readonly string LockedPath = Path.Combine(DataFolder, "locked.txt");
+        const string NightFormat = "yyyy-MM-dd";
         // A nag held back here shows at the next input, so a short window only delays it.
         static readonly TimeSpan InUseWithin = TimeSpan.FromSeconds(10);
         static readonly TimeSpan MicRetry = TimeSpan.FromSeconds(10);
@@ -93,6 +97,7 @@ namespace MidnightManager
 
         public MainForm()
         {
+            ChargeKill();
             int trayIconSize = SystemInformation.SmallIconSize.Width;
             trayNormal = MoonGlyph.MakeIcon(trayIconSize, MoonGlyph.Gold);
             trayWarn = MoonGlyph.MakeIcon(trayIconSize, Theme.Orange);
@@ -145,6 +150,29 @@ namespace MidnightManager
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+        }
+
+        static void Delete(string path)
+        {
+            try { File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        void ChargeKill()
+        {
+            string night = ReadLines(LockedPath).FirstOrDefault();
+            if (night != null && DateTime.TryParseExact(night, NightFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                && nights.MarkKilled(date))
+                SaveNights();
+            Delete(LockedPath);
+        }
+
+        void GuardProcess(bool locked)
+        {
+            KillGuard.Set(locked);
+            if (locked) WriteLines(LockedPath, new[] { nagger.StartOfNight(DateTime.Now).ToString(NightFormat, CultureInfo.InvariantCulture) });
+            else Delete(LockedPath);
         }
 
 
@@ -762,7 +790,9 @@ namespace MidnightManager
             loudText.Visible = settings.Notification || settings.Banner || settings.SoftFullScreen || settings.FullScreen;
             bannerColor.Color = ColorTranslator.FromHtml(settings.BannerColor);
             harshness.Enabled = counterToggle.Enabled = counterText.Enabled = settings.Nag;
-            bool locked = shownLocked = NagsLocked;
+            bool locked = NagsLocked;
+            if (locked != shownLocked) GuardProcess(locked);
+            shownLocked = locked;
             nagToggle.Enabled = nagFrom.Enabled = nagBedtime.Enabled = nagTo.Enabled = !locked;
             nagAutoStart.Enabled = nagLock.Enabled = resetButton.Enabled = !locked;
             nagAutoStartAt.Enabled = !locked && settings.NagAutoStart;
@@ -1030,7 +1060,7 @@ namespace MidnightManager
                 Sounds.Play(sound, settings.NagSoundFiles[index], settings.NagVolumes[index] / 100.0);
         }
 
-        // In memory only: the privacy rule lets nights.txt hold only the last input and the pause mark.
+        // In memory only: the privacy rule lets nights.txt hold only the bedtime and the pause mark.
         string NextCoverPenalty(NagTier tier, DateTime now)
         {
             var night = nagger.NightOf(now);
@@ -1417,6 +1447,12 @@ namespace MidnightManager
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            // WinForms reports a close request from any other process this way, for example taskkill without /f.
+            if (e.CloseReason == CloseReason.TaskManagerClosing && NagsLocked)
+            {
+                e.Cancel = true;
+                return;
+            }
             if (!exiting && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
@@ -1438,6 +1474,7 @@ namespace MidnightManager
             mic.Stop();
             tray.Visible = false;
             tray.Dispose();
+            Delete(LockedPath);
             base.OnFormClosed(e);
             // Sign-out and shutdown close the window directly; with no window left the app must not linger in the tray.
             Application.ExitThread();

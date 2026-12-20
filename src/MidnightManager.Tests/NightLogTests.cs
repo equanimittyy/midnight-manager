@@ -232,6 +232,19 @@ public class NightLogTests
     }
 
     [Fact]
+    public void AKilledNightCountsUntilTheStopTime()
+    {
+        var log = new NightLog();
+        Assert.False(log.MarkKilled(Night));
+        See(log, Evening(23, 30));
+        Assert.True(log.MarkKilled(Night));
+        Assert.False(log.MarkKilled(Night));
+        Assert.False(See(log, Morning(1)));
+        Assert.Equal(420, LatenessOf(log));
+        Assert.Equal(new[] { "2026-11-28=2026-11-29 06:00,22:00,23:00,06:00" }, log.ToLines());
+    }
+
+    [Fact]
     public void HistoryShowsWhichNightsWerePaused()
     {
         var log = NightLog.Parse(new[] { "2026-11-26=2026-11-26 23:10,22:00,23:00,06:00", "2026-11-27=2026-11-28 01:42,22:00,23:00,06:00,paused" });

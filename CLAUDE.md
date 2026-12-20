@@ -15,7 +15,7 @@ Done well means: the user installs it once, and then it works every night with n
 
 ## Principles
 
-- **Private by construction.** The app measures loudness. It never records, stores, or sends audio. About the user's nights, it stores only the time of the last keyboard or mouse input and whether nags were paused, and both stay on the PC.
+- **Private by construction.** The app measures loudness. It never records, stores, or sends audio. About the user's nights, it stores only the time of the last keyboard or mouse input, whether nags were paused, and whether the app was killed while nags ran, and all of it stays on the PC.
 - **Nothing to install but the installer.** No runtime downloads and no admin rights.
 - **Escalation follows the clock and the habit.** Early in the night, a nag that is easy to ignore beats a nag that annoys. Late in the night, a nag that annoys beats a nag that is easy to ignore. A habit of staying up late brings the annoying nags sooner, and a better habit lets them come later. The ideal bedtime is a target, not the measure of success: a night earlier than the user's own average earns a gentler next night, even when it is still past the ideal.
 

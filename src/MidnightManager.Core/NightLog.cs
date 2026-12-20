@@ -6,10 +6,10 @@ using System.Linq;
 namespace MidnightManager.Core
 {
     /// <summary>
-    /// The observed bedtime of each night (its last keyboard or mouse input) and whether nags were paused that night,
-    /// keyed by the date on which the night's nag window starts, and the nag ramp that the recent nights call for. Each
-    /// night keeps the schedule that was in effect then, so a later change to the schedule does not rewrite how late past
-    /// nights were. Only these values are stored, and they never leave the PC.
+    /// The observed bedtime of each night (its last keyboard or mouse input, or its stop time when the app was killed while
+    /// nags ran) and whether nags were paused that night, keyed by the date on which the night's nag window starts, and the
+    /// nag ramp that the recent nights call for. Each night keeps the schedule that was in effect then, so a later change to
+    /// the schedule does not rewrite how late past nights were. Only these values are stored, and they never leave the PC.
     /// </summary>
     public sealed class NightLog
     {
@@ -100,6 +100,21 @@ namespace MidnightManager.Core
             var date = schedule.StartOfNight(now).Date;
             if (!nights.TryGetValue(date, out var night) || night.Paused) return false;
             night.Paused = true;
+            nights[date] = night;
+            return true;
+        }
+
+        /// <summary>
+        /// Moves the bedtime of a night on which the app was killed while nags ran to the night's stop time, and returns true
+        /// when that changed it. The app sees no input after a kill, so without this the kill time would count as the bedtime
+        /// and the kill would make the next nights gentler.
+        /// </summary>
+        public bool MarkKilled(DateTime date)
+        {
+            if (!nights.TryGetValue(date, out var night)) return false;
+            var end = date.AddMinutes(night.StartMinute) + TimeWindow.Length(night.StartMinute, night.StopMinute);
+            if (night.Bedtime >= end) return false;
+            night.Bedtime = end;
             nights[date] = night;
             return true;
         }
