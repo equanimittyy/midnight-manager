@@ -28,7 +28,7 @@ dotnet test src/MidnightManager.Tests
 dotnet build src/MidnightManager.sln
 ```
 
-WinForms apps and the Inno Setup compiler run only on Windows, so you run the app and build the installer on Windows. With the .NET SDK and Inno Setup 6 installed, run:
+WinForms apps and the Inno Setup compiler run only on Windows, so you run the app and build the installer on Windows. With the .NET SDK and Inno Setup 6 installed, double-click `src\build.cmd`, or run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File src\build.ps1

@@ -13,6 +13,7 @@ All code is in `src/`.
 | `src/MidnightManager.Tests/` | xUnit tests for the Core library. They target `net10.0`, so they run in the Linux dev container. |
 | `src/installer/MidnightManager.iss` | The Inno Setup script. |
 | `src/build.ps1` | The Windows build: it runs the tests, compiles the Release app, and builds the installer. |
+| `src/build.cmd` | Runs `build.ps1` on a double-click, then waits for a key so that the result stays on screen. |
 | `src/tools/make_icon.py` | Writes `src/MidnightManager/app.ico`. |
 
 The design reference for the quiet-hours behavior is [QuietGuard](https://github.com/Lennyyydev/QuietGuard). That project has no license, so Midnight Manager reuses its ideas only, never its code or assets.
@@ -304,7 +305,7 @@ The installer is per user and needs no admin rights. It installs to `%LOCALAPPDA
 |---|---|---|
 | Dev container | `dotnet test src/MidnightManager.Tests` | Runs the Core tests. |
 | Dev container | `dotnet build src/MidnightManager.sln` | Compiles all projects, including the `net48` app, as a compile check. |
-| Windows | `powershell -ExecutionPolicy Bypass -File src\build.ps1` | Runs the tests, builds the Release app, and writes `src\installer\Output\MidnightManagerSetup-<version>.exe`. It needs the .NET SDK and Inno Setup 6. |
+| Windows | `src\build.cmd`, or `powershell -ExecutionPolicy Bypass -File src\build.ps1` | Runs the tests, builds the Release app, and writes `src\installer\Output\MidnightManagerSetup-<version>.exe`. It needs the .NET SDK and Inno Setup 6. |
 
 The version comes from `<Version>` in `src/Directory.Build.props`. The installer reads it from the built `.exe`.
 
