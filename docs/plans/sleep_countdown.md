@@ -1,14 +1,14 @@
 # 1.4.0: the Relentless tier sleeps the PC
 
-The Relentless tier stops "just one more game". Today, a late user can play on if they type words to close each full-screen nag. In 1.4.0, the Relentless tier asks once how much more time the user needs. When that time is over, the app puts the PC to sleep after a 60-second countdown. The typed-word penalties go, so the nag lock text is the only thing that the user types.
+The Relentless tier stops "just one more game". Today, a late user can play on if they type words to close each full-screen nag. In 1.4.0, the Relentless tier asks how much more time the user needs, and it asks once more when that time ends. When the second extra time ends, the app puts the PC to sleep after a 60-second countdown. The typed-word penalties go, so the nag lock text is the only thing that the user types.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Extra time | The user picks the extra time, from 1 minute up to the maximum. The first maximum is 60 minutes. The default is 15 minutes, or the maximum if that is less. The extra time is free. |
-| Countdown | When the extra time is over, a panel counts down 60 seconds, and then the PC sleeps. |
-| Asking again | After each sleep, the next panel offers extra time again, with half the last maximum: 60, 30, 15, then 7 minutes. Then no more extra time is offered. Each later use of the PC starts the countdown, until the stop time. So the user can stay up at most 1 h 52 min past the start of the Relentless tier. |
+| Extra time | The user picks the extra time, from 1 minute up to the maximum. The maximum is 30 minutes, and the default is 15 minutes. The extra time is free. |
+| Asking again | When the first extra time ends, the panel offers extra time once more, with the same maximum and default. So the user can stay up at most 1 hour past the start of the Relentless tier. |
+| Countdown | Each panel counts down 60 seconds. If the user does not take extra time, the PC sleeps when the countdown ends. After the second offer, the panel offers no more extra time, so each later use of the PC gives only the countdown, until the stop time. |
 | Pause | A pause costs only the nag lock text. The pause penalty goes. |
 | Typed words | The paid full-screen covers, the free-cover count, and the word meter go. The "Full screen" cover stays as an alert for the other tiers, and it is always free. |
 | Stored data | The app stores tonight's sleep time and the number of times that the user asked for extra time, until the stop time. Without this, a restart would offer new extra time. |
@@ -20,9 +20,8 @@ The default schedule is used: start 8:00 PM, ideal bedtime 9:00 PM, stop 5:00 AM
 | Time | Old (1.3.3) | New (1.4.0) |
 |---|---|---|
 | 11:00 PM | A full-screen nag comes every 3 minutes. The first 10 close with one click. | The panel asks for extra time. The user picks 30 minutes. The counter shows "Sleep in 30 min" under the bedtime line. |
-| 11:30 PM | The paid nags start: 6 to 12 words each, every 3 minutes. The user types and plays on. | The countdown panel shows. It offers no extra time. At 11:31 PM, the PC sleeps. |
-| 11:35 PM | The user plays on and types words. | The user wakes the PC. The panel offers up to 30 minutes. The user picks 15 minutes. |
-| 11:50 PM | The user plays on and types words. | The PC sleeps again after the countdown. The next offers are 15 minutes, then 7 minutes. |
+| 11:30 PM | The paid nags start: 6 to 12 words each, every 3 minutes. The user types and plays on. | The panel shows again and offers up to 30 minutes for the last time. The user picks 15 minutes. |
+| 11:45 PM | The user plays on and types words. | The panel offers no more extra time. At 11:46 PM, the PC sleeps. |
 | After the offers | The user can play until 5:00 AM. | Each use of the PC gives only the 60-second countdown, until 5:00 AM. |
 
 ## The sleep panel
@@ -31,8 +30,8 @@ The panel (`SleepPanel`) replaces every alert of the Relentless tier. It shows a
 
 - **Look.** It is a small topmost window in the centre of the screen. It shows the clock time, the countdown ("The PC sleeps in 0:47"), and "Save your work".
 - **Extra time.** When the panel offers extra time, it also has a minute stepper (1 to the maximum, at the default) and a "Get time" button. "Get time" closes the panel and starts the extra time.
-- **When it offers extra time.** It offers extra time when the user did not ask for extra time tonight, and when the PC slept or the app restarted after the last extra time ended. It never offers extra time at the end of an extra time.
-- **No answer.** If the countdown ends, the PC sleeps. An offer that the user did not use stays the same for the next panel.
+- **When it offers extra time.** It offers extra time until the user took two offers.
+- **No answer.** If the countdown ends, the PC sleeps. An offer that the user did not use stays the same for the next panel, so the user can still take it after waking the PC.
 - **Focus.** It takes focus once, when it opens, so that it shows over an exclusive full-screen game. It does not block the mouse or the keyboard, so the user can switch back and save. Sleep keeps every open app, so the user loses only online sessions.
 - **Sound.** It plays the Relentless sound once, when it opens.
 - **End.** It closes without a sleep when nags stop: the user pauses nags, nagging turns off, or the stop time comes.
@@ -76,13 +75,14 @@ The Relentless tab of the Tiers card keeps only the sound and its volume, and a 
 
 ## Order of work
 
-1. **Core.** Add `SleepDeadline` to the Core library: the maximum and the default for each ask, the sleep time, and the line format of `sleep.txt`. Verify: new tests pass with `dotnet test`.
+1. **Core.** Add `SleepDeadline` to the Core library: the number of offers left, the sleep time, and the line format of `sleep.txt`. Verify: new tests pass with `dotnet test`.
 2. **Remove the word penalties.** Remove the parts in "What goes". Verify: `dotnet build` has no warnings, and the remaining tests pass.
 3. **The panel and the sleep.** Add `SleepPanel`, the sleep call, the stored state, and the counter line. Verify: `dotnet build` has no warnings.
 4. **The window and the docs.** Change the Relentless tab and the status bar. Update `architecture.md`, `README.md`, and the privacy principle in `CLAUDE.md`. Set the version to 1.4.0.
 5. **Windows test.** Check each of these on Windows:
    - The PC sleeps at the end of the countdown. On a PC with sleep turned off, it locks.
-   - Waking the PC opens the panel with half the last offer.
+   - The end of the first extra time opens the panel with the second offer.
+   - An offer that the user did not take stays the same after a wake.
    - After the last offer, each wake gives only the countdown.
    - A restart during the extra time keeps the sleep time.
    - The panel shows over an exclusive full-screen game.
