@@ -181,9 +181,18 @@ namespace MidnightManager
 
         void GuardProcess(bool locked)
         {
+            var now = DateTime.Now;
             KillGuard.Set(locked);
-            if (locked) WriteLines(LockedPath, new[] { nagger.StartOfNight(DateTime.Now).ToString(NightFormat, CultureInfo.InvariantCulture) });
-            else Delete(LockedPath);
+            if (locked)
+            {
+                WriteLines(LockedPath, new[] { nagger.StartOfNight(now).ToString(NightFormat, CultureInfo.InvariantCulture) });
+                RestartTask.Create(now, TimeWindow.NextAt(now, settings.NagTo));
+            }
+            else
+            {
+                Delete(LockedPath);
+                RestartTask.Remove();
+            }
         }
 
 
@@ -1516,7 +1525,7 @@ namespace MidnightManager
             mic.Stop();
             tray.Visible = false;
             tray.Dispose();
-            Delete(LockedPath);
+            GuardProcess(false);
             base.OnFormClosed(e);
             // Sign-out and shutdown close the window directly; with no window left the app must not linger in the tray.
             Application.ExitThread();

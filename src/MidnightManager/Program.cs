@@ -23,11 +23,14 @@ namespace MidnightManager
         [STAThread]
         static void Main(string[] args)
         {
+            bool background = args.Any(a => a.Equals(Autostart.BackgroundSwitch, StringComparison.OrdinalIgnoreCase));
             using (new Mutex(false, RunningMutexName, out bool firstInstance))
             using (var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName))
             {
                 if (!firstInstance)
                 {
+                    // RestartTask starts the app every minute, and that must not open the window.
+                    if (background) return;
                     // A second launch (Start Menu, desktop) opens the running instance's window instead. Only this
                     // process was launched by the user, so it must hand over the right to come to the front.
                     AllowSetForegroundWindow(AnyProcess);
@@ -41,8 +44,7 @@ namespace MidnightManager
 
                 var window = new MainForm();
                 ThreadPool.RegisterWaitForSingleObject(showRequest, (state, timedOut) => window.Post(window.ShowWindow), null, Timeout.Infinite, false);
-                if (!args.Any(a => a.Equals(Autostart.BackgroundSwitch, StringComparison.OrdinalIgnoreCase)))
-                    window.ShowWindow();
+                if (!background) window.ShowWindow();
 
                 // No main form: closing the window only hides it, and the app lives in the tray until Quit.
                 Application.Run(new ApplicationContext());

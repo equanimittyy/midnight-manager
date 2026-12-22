@@ -6,10 +6,10 @@ using System.Security.Principal;
 namespace MidnightManager
 {
     /// <summary>
-    /// While nags are locked, the process's own access list denies everyone the right to end or suspend it, so Task Manager,
-    /// taskkill, and Resource Monitor get "Access is denied". An admin who uses the debug privilege, as an elevated Task
-    /// Manager can, still gets through: without admin rights, an app can make itself hard to kill, not impossible to kill.
-    /// MainForm charges a kill that gets through when the app starts again.
+    /// While nags are locked, the process's own access list denies everyone the right to end or suspend it, so a tool without
+    /// admin rights gets "Access is denied". The debug privilege skips the access list, and on an admin account Task Manager
+    /// always has it, because Windows elevates Task Manager there without a prompt. RestartTask brings the app back after
+    /// such a kill, and MainForm charges the kill at that start.
     /// </summary>
     static class KillGuard
     {

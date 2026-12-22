@@ -7,6 +7,8 @@
 #define AppVersion GetVersionNumbersString(BuildDir + "\" + AppExe)
 ; Must match Autostart.ValueName in the app.
 #define RunValue "Midnight Manager"
+; Must match RestartTask.Name in the app.
+#define RestartTask "Midnight Manager"
 
 [Setup]
 ; Never change AppId: Windows uses it to match upgrades and the uninstaller to this app.
@@ -72,7 +74,13 @@ end;
 // The app's own "Start with Windows" switch can write the Run value even when the install task
 // was unticked, so the uninstaller removes it unconditionally instead of through [Registry] flags.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
+  begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#RunValue}');
+    // The app removes its restart task itself, except after a kill.
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "{#RestartTask}"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
 end;
